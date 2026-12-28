@@ -1,0 +1,129 @@
+<div align="center">
+
+![Koality DNS Posture Banner](assets/koality-dns-posture-banner.svg)
+
+# Koality DNS Posture
+
+<p align="center">
+  <img src="assets/koality-dns-posture-logo.svg" alt="Koality DNS Posture Logo" width="128" height="128" />
+</p>
+
+**Deterministic read-only DNS and email-authentication posture checker.**
+
+[![CI](https://github.com/Koality-Assured/koality-dns-posture/actions/workflows/ci.yml/badge.svg)](https://github.com/Koality-Assured/koality-dns-posture/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](pyproject.toml)
+[![Domain: Security](https://img.shields.io/badge/domain-security-blueviolet.svg)](https://github.com/Koality-Assured/koality-dns-posture)
+[![Conventional Commits](https://img.shields.io/badge/Conventional%20Commits-1.0.0-yellow.svg)](https://conventionalcommits.org)
+
+</div>
+
+---
+
+## Status: Slice 0 (Foundation)
+
+This repository currently implements **Slice 0 (Foundation)** of `koality-dns-posture`:
+
+- **Resolver abstraction** (`src/dns_posture/resolver.py`) with two backends:
+  - `CaptureResolver`: offline replay backed by normalized JSON captures (TTLs stripped, RRsets deduplicated and sorted, RCODE preserved).
+  - `LiveResolver`: `dnspython` live query backend strictly gated behind `--allow-live`. Refuses instantiation and queries unless explicitly enabled.
+- **Typed `dnspython` record parsers** (`src/dns_posture/records.py`) for all 11 record types: `TXT`, `MX`, `A`, `AAAA`, `CAA`, `DS`, `DNSKEY`, `RRSIG`, `NSEC`, `NSEC3`, and `TLSA`.
+- **Strict RFC 8259 JSON capture loader** (`src/dns_posture/capture.py`): rejects non-standard constants (`NaN`, `Infinity`, `-Infinity`), rejects duplicate keys at any nesting depth, enforces a `MAX_JSON_DEPTH` pre-scan (64), catches `RecursionError`, and rejects invalid domain labels and unknown RCODEs.
+- **Canonical findings envelope v0 emitter & validator** (`src/dns_posture/envelope.py`) validating against the vendored schema [`schemas/findings-envelope-v0.schema.json`](schemas/findings-envelope-v0.schema.json) (`Koality-Assured/koality-findings-normalizer@fb3e585`), setting `location.path` to the normalized domain (no fake `start_line`), scoping additive fields under `ext_dns_*`, and computing deterministic SHA-256 `finding_id` / `evidence_hash` values with epoch sentinel timestamp defaults (`1970-01-01T00:00:00Z`).
+- **`dpc` CLI** (`src/dns_posture/cli.py`): emits UTF-8 LF output directly through binary stdout (`sys.stdout.buffer`) with stable exit codes (`0`, `1`, `2`).
+- **No LLM calls and no network calls in default mode.**
+
+The DNS check families (Slices 1–4), standalone capture/replay CLI pair (Slice 5), and versioned policy packs / published image (Slice 6) are **not implemented yet** — see [Roadmap](#roadmap) below.
+
+## Install
+
+Requires Python 3.11+.
+
+```bash
+git clone https://github.com/Koality-Assured/koality-dns-posture.git
+cd koality-dns-posture
+python -m pip install -e ".[dev]"
+```
+
+## CLI Usage
+
+```bash
+# Default offline no-op foundation check (zero network calls)
+dpc check example.com --json
+
+# Replay an offline DNS capture file deterministically
+dpc check example.com --capture tests/fixtures/example_com_capture.json --json
+
+# Write deterministic UTF-8 LF output to a file with explicit ingestion timestamp
+dpc check example.com --capture tests/fixtures/example_com_capture.json --json --out envelope.json --ingested-at 2026-12-28T12:00:00Z
+
+# Explicitly allow read-only live DNS queries via dnspython
+dpc check example.com --allow-live --json
+```
+
+`python -m dns_posture.cli` accepts the exact same arguments.
+
+### Exit Codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Clean (no findings emitted) |
+| `1` | Findings present |
+| `2` | Execution, usage, or input error (bad flags, invalid domain/timestamp, missing or malformed capture JSON, duplicate keys, excessive nesting, invalid rdata/rcode, live-query refusal, schema error) |
+
+## Envelope v0 Contract
+
+Canonical schema vendored at [`schemas/findings-envelope-v0.schema.json`](schemas/findings-envelope-v0.schema.json) from `Koality-Assured/koality-findings-normalizer@fb3e585` (Draft 2020-12).
+
+- `location.path` is the normalized lowercase domain without trailing dot (no synthetic `start_line`).
+- Additive tool fields use the reserved `ext_dns_*` namespace (`ext_dns_domain`, `ext_dns_mode`, `ext_dns_ingested_at`, `ext_dns_queried_types`, `ext_dns_responses`, `ext_dns_schema_provenance`) and are excluded from `finding_id` hashing.
+- `timestamps.ingested_at` defaults to `1970-01-01T00:00:00Z` unless `--ingested-at` is provided.
+
+## Capture Format (`schema_version: "1"`)
+
+```json
+{
+  "schema_version": "1",
+  "domain": "example.com",
+  "responses": [
+    {
+      "name": "example.com",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": ["192.0.2.1", "198.51.100.10"]
+    }
+  ]
+}
+```
+
+Any `ttl` fields at response or record level are stripped during normalization, and RRsets are deduplicated and sorted canonically.
+
+## Development & Checks
+
+```bash
+ruff format --check
+ruff check
+pytest tests
+```
+
+## Roadmap
+
+| Slice | Scope | Status |
+| --- | --- | --- |
+| Slice 0 | Resolver abstraction (`CaptureResolver` + gated `LiveResolver`), 11 `dnspython` record parsers, strict RFC 8259 capture loader, envelope v0 emitter, `dpc check` CLI | **Implemented** |
+| Slice 1 | SPF validator (RFC 7208 record selection, ABNF syntax, macro validation, 10-lookup limit) | Planned |
+| Slice 2 | DMARC / DKIM evaluator (RFC 9989 policy grading, pinned PSL snapshot, selector discovery) | Planned |
+| Slice 3 | DNSSEC chain checks (RFC 4033–4035 / 5155), CAA (RFC 8659), MX hygiene (RFC 7505) | Planned |
+| Slice 4 | Zone-data ingestion (BIND zone files, AXFR artifacts, CT-log snapshots) | Planned |
+| Slice 5 | Record/replay CLI pair (`dpc capture` / `dpc replay`) with CI determinism gate | Planned |
+| Slice 6 | Versioned policy packs, published container image, full read-only release | Planned |
+
+## Security & Authorization Boundary
+
+This tool is strictly read-only. Default execution performs zero network calls; live DNS queries require explicit `--allow-live`. No brute-force enumeration, zone mutation, or LLM calls exist in the engine.
+
+See [SECURITY.md](SECURITY.md) for vulnerability reporting. All test fixtures use synthetic domains (`example.com`) and documentation IP ranges (RFC 5737 / RFC 3849).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
