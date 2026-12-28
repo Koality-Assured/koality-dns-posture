@@ -10,6 +10,11 @@ from typing import Any
 
 import dns.rcode
 
+from dns_posture.envelope import (
+    _check_str_surrogates,
+    _reject_lone_surrogates,
+    _reject_non_finite_float,
+)
 from dns_posture.records import (
     ParsedRecord,
     RecordParseError,
@@ -82,14 +87,20 @@ def normalize_domain(domain: str) -> str:
 def _normalize_rcode(rcode: Any) -> str:
     if rcode is None:
         return "NOERROR"
-    if not isinstance(rcode, str) or not rcode.strip():
+    if not isinstance(rcode, str):
         raise CaptureError(f"RCODE must be a non-empty string, got {rcode!r}")
-    text = rcode.strip().upper()
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in rcode):
+        raise CaptureError(f"RCODE contains control characters: {rcode!r}")
+    if rcode != rcode.strip() or not rcode:
+        raise CaptureError(
+            f"RCODE must be a non-empty string without surrounding whitespace: {rcode!r}"
+        )
+    text = rcode.upper()
     try:
-        dns.rcode.from_text(text)
-    except dns.rcode.UnknownRcode as exc:
+        code = dns.rcode.from_text(text)
+    except (dns.rcode.UnknownRcode, ValueError) as exc:
         raise CaptureError(f"Unknown DNS RCODE: {rcode!r}") from exc
-    return text
+    return dns.rcode.to_text(code).upper()
 
 
 def _check_json_depth(text: str, max_depth: int = MAX_JSON_DEPTH) -> None:
@@ -128,23 +139,41 @@ def _reject_json_constant(token: str) -> Any:
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj: dict[str, Any] = {}
     for key, value in pairs:
+        try:
+            _check_str_surrogates(key)
+        except ValueError as exc:
+            raise CaptureError(str(exc)) from exc
         if key in obj:
             raise CaptureError(f"Duplicate JSON object key: {key!r}")
         obj[key] = value
     return obj
 
 
+def _reject_overflow_float(token: str) -> float:
+    try:
+        return _reject_non_finite_float(token)
+    except ValueError as exc:
+        raise CaptureError(str(exc)) from exc
+
+
 def strict_parse_capture_json(text: str, *, max_depth: int = MAX_JSON_DEPTH) -> Any:
     """Strictly parse capture JSON per RFC 8259 with depth and duplicate-key guards."""
     if not isinstance(text, str):
         raise CaptureError("Capture input must be UTF-8 text")
+    try:
+        _check_str_surrogates(text)
+    except ValueError as exc:
+        raise CaptureError(str(exc)) from exc
     _check_json_depth(text, max_depth=max_depth)
     try:
-        return json.loads(
+        parsed = json.loads(
             text,
             parse_constant=_reject_json_constant,
+            parse_float=_reject_overflow_float,
             object_pairs_hook=_reject_duplicate_keys,
         )
+        _reject_lone_surrogates(parsed)
+        return parsed
     except CaptureError:
         raise
     except RecursionError as exc:

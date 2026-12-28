@@ -11,6 +11,7 @@ from dns_posture.envelope import (
     build_finding,
     normalize_rfc3339_utc,
     serialize_envelope,
+    strict_json_loads,
     validate_envelope,
 )
 
@@ -119,3 +120,66 @@ class TestEnvelopeValidation:
         assert "\r\n" not in text
         assert text.endswith("\n")
         assert serialize_envelope(env) == text
+
+    def test_ext_key_trailing_newline_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Extension key"):
+            build_envelope(findings=[], extensions={"ext_dns_ok\n": True})
+
+        env = build_envelope(findings=[])
+        env["ext_dns_ok\n"] = True
+        assert any("ext_dns_ok" in err for err in validate_envelope(env))
+
+        finding = build_finding(
+            domain="example.com",
+            rule_id="dns.test",
+            severity="info",
+        )
+        finding["ext_dns_bad\n"] = "x"
+        env2 = build_envelope(findings=[finding])
+        assert any("ext_dns_bad" in err for err in validate_envelope(env2))
+
+    def test_finding_trailing_newline_post_checks(self) -> None:
+        finding = build_finding(
+            domain="example.com",
+            rule_id="dns.test",
+            severity="info",
+        )
+        finding["finding_id"] = ("a" * 64) + "\n"
+        finding["evidence_hash"] = ("b" * 64) + "\n"
+        finding["timestamps"]["ingested_at"] = "2026-12-28T12:00:00Z\n"
+        finding["timestamps"]["scan_time"] = "2026-12-28T12:00:00Z\n"
+        env = build_envelope(findings=[finding])
+        errors = validate_envelope(env)
+        assert any("finding_id" in err for err in errors)
+        assert any("evidence_hash" in err for err in errors)
+        assert any("timestamps.ingested_at" in err for err in errors)
+        assert any("timestamps.scan_time" in err for err in errors)
+
+    @pytest.mark.parametrize(
+        "bad_ts",
+        [
+            "2026-12-28T12:00:00Z\n",
+            "2026-12-28T12:00:00Z\r",
+            " 2026-12-28T12:00:00Z",
+            "2026-12-28T12:00:00Z ",
+        ],
+    )
+    def test_normalize_rfc3339_rejects_surrounding_ws_and_control(
+        self, bad_ts: str
+    ) -> None:
+        with pytest.raises(ValueError):
+            normalize_rfc3339_utc(bad_ts)
+
+    def test_strict_json_loads_rejects_overflow_dups_and_surrogates(self) -> None:
+        with pytest.raises(ValueError, match="Non-finite JSON number"):
+            strict_json_loads('{"x": 1e999}')
+        with pytest.raises(ValueError, match="Non-finite JSON number"):
+            strict_json_loads('{"x": -1e999}')
+        with pytest.raises(ValueError, match="Duplicate JSON object key"):
+            strict_json_loads('{"a": 1, "a": 2}')
+        with pytest.raises(ValueError, match="surrogate"):
+            strict_json_loads('{"a": "\\uD800"}')
+        with pytest.raises(ValueError, match="surrogate"):
+            strict_json_loads('{"\\uDFFF": 1}')
+        with pytest.raises(ValueError, match="surrogate"):
+            strict_json_loads('{"a": "\ud800"}')

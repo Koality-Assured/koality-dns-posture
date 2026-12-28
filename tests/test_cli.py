@@ -187,6 +187,35 @@ class TestCliCheck:
         )
         assert code3 == 2
 
+        bad_rcode = tmp_path / "bad_rcode.json"
+        bad_rcode.write_text(
+            '{"schema_version": "1", "responses": [{"name": "example.com", "rdtype": "A", "rcode": "99999", "records": []}]}',
+            encoding="utf-8",
+        )
+        code4, _ = _run_cli(
+            ["check", "example.com", "--capture", str(bad_rcode)], monkeypatch
+        )
+        assert code4 == 2
+
+        overflow = tmp_path / "overflow.json"
+        overflow.write_text(
+            '{"schema_version": "1", "responses": [1e999]}', encoding="utf-8"
+        )
+        code5, _ = _run_cli(
+            ["check", "example.com", "--capture", str(overflow)], monkeypatch
+        )
+        assert code5 == 2
+
+        surrogate = tmp_path / "surrogate.json"
+        surrogate.write_text(
+            '{"schema_version": "1", "notes": "\\uD800", "responses": []}',
+            encoding="utf-8",
+        )
+        code6, _ = _run_cli(
+            ["check", "example.com", "--capture", str(surrogate)], monkeypatch
+        )
+        assert code6 == 2
+
     def test_default_mode_never_instantiates_live_resolver(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -370,12 +370,14 @@ def parse_rdata_object(rdtype: str, rd: dns.rdata.Rdata) -> ParsedRecord:
     if norm_type == "CAA":
         tag = _decode_bytes(rd.tag).lower()
         value = _decode_bytes(rd.value)
-        escaped_value = value.replace("\\", "\\\\").replace('"', '\\"')
+        # Use dnspython's rd.to_text() presentation escaping so non-UTF-8 octets
+        # (\DDD) and control characters remain lossless and distinct during dedup.
+        canonical_value_token = rd.to_text().split(" ", 2)[2]
         return CaaRecord(
             flags=int(rd.flags),
             tag=tag,
             value=value,
-            rdata=f'{int(rd.flags)} {tag} "{escaped_value}"',
+            rdata=f"{int(rd.flags)} {tag} {canonical_value_token}",
         )
 
     if norm_type == "DS":
@@ -463,11 +465,36 @@ def parse_rdata_object(rdtype: str, rd: dns.rdata.Rdata) -> ParsedRecord:
     raise RecordParseError(f"Unsupported record type {rdtype!r}")
 
 
+def _reject_multiline_or_comment(norm_type: str, text: str) -> None:
+    """Reject unescaped newlines and unquoted ';' comments before dnspython parsing."""
+    in_quotes = False
+    escaped = False
+    for ch in text:
+        if ch in ("\n", "\r"):
+            raise RecordParseError(
+                f"Invalid {norm_type} rdata {text!r}: newlines are not allowed"
+            )
+        if escaped:
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+            continue
+        if ch == ";" and not in_quotes:
+            raise RecordParseError(
+                f"Invalid {norm_type} rdata {text!r}: unquoted ';' comments are not allowed"
+            )
+
+
 def parse_rdata_text(rdtype: str, text: str) -> ParsedRecord:
     """Parse presentation-format DNS rdata using dnspython."""
     norm_type = normalize_rdtype(rdtype)
     if not isinstance(text, str) or not text.strip():
         raise RecordParseError(f"Empty rdata text for {norm_type}")
+    _reject_multiline_or_comment(norm_type, text)
     try:
         rdtype_enum = dns.rdatatype.from_text(norm_type)
         rd = dns.rdata.from_text(dns.rdataclass.IN, rdtype_enum, text.strip())

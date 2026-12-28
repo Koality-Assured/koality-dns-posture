@@ -179,3 +179,63 @@ class TestCaptureNormalization:
         )
         with pytest.raises(CaptureError, match="Unknown DNS RCODE"):
             load_capture_text(raw)
+
+    @pytest.mark.parametrize(
+        "bad_rcode",
+        ["99999", "NOERROR\n", " NXDOMAIN", "NXDOMAIN ", "NO\tERROR", ""],
+    )
+    def test_rejects_out_of_range_and_whitespace_rcodes(self, bad_rcode: str) -> None:
+        raw = json.dumps(
+            {
+                "schema_version": "1",
+                "responses": [
+                    {
+                        "name": "example.com",
+                        "rdtype": "A",
+                        "rcode": bad_rcode,
+                        "records": [],
+                    }
+                ],
+            }
+        )
+        with pytest.raises(CaptureError):
+            load_capture_text(raw)
+
+    def test_canonicalizes_numeric_rcode_strings(self) -> None:
+        raw = json.dumps(
+            {
+                "schema_version": "1",
+                "responses": [
+                    {"name": "example.com", "rdtype": "A", "rcode": "0", "records": []},
+                    {
+                        "name": "example.com",
+                        "rdtype": "MX",
+                        "rcode": "3",
+                        "records": [],
+                    },
+                ],
+            }
+        )
+        cap = load_capture_text(raw)
+        assert cap.responses[("example.com", "A")].rcode == "NOERROR"
+        assert cap.responses[("example.com", "MX")].rcode == "NXDOMAIN"
+
+    @pytest.mark.parametrize("overflow_num", ["1e999", "-1e999", "1e309"])
+    def test_rejects_non_finite_float_overflow(self, overflow_num: str) -> None:
+        raw = f'{{"schema_version": "1", "responses": [{overflow_num}]}}'
+        with pytest.raises(CaptureError, match="Non-finite JSON number"):
+            strict_parse_capture_json(raw)
+
+    def test_rejects_lone_utf16_surrogates(self) -> None:
+        with pytest.raises(CaptureError, match="surrogate"):
+            strict_parse_capture_json(
+                '{"schema_version": "1", "notes": "\\uD800", "responses": []}'
+            )
+        with pytest.raises(CaptureError, match="surrogate"):
+            strict_parse_capture_json(
+                '{"schema_version": "1", "\\uDFFF": 1, "responses": []}'
+            )
+        with pytest.raises(CaptureError, match="surrogate"):
+            strict_parse_capture_json(
+                '{"schema_version": "1", "notes": "\ud800", "responses": []}'
+            )

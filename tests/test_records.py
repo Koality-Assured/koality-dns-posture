@@ -163,6 +163,38 @@ class TestRecordParsers:
         with pytest.raises(RecordParseError, match="Invalid A rdata"):
             parse_rdata_text("A", "not-an-ip")
 
+    def test_caa_non_utf8_and_control_chars_roundtrip_distinctly(self) -> None:
+        r1 = parse_rdata_text("CAA", r'0 ISSUE "\255"')
+        r2 = parse_rdata_text("CAA", r'0 issue "\254"')
+        assert isinstance(r1, CaaRecord)
+        assert isinstance(r2, CaaRecord)
+        assert r1.rdata == r'0 issue "\255"'
+        assert r2.rdata == r'0 issue "\254"'
+        assert r1.rdata != r2.rdata
+
+        ctrl = parse_rdata_text("CAA", r'0 issue "a\000b\"c\\d"')
+        assert isinstance(ctrl, CaaRecord)
+        assert ctrl.rdata == r'0 issue "a\000b\"c\\d"'
+        reparsed = parse_rdata_text("CAA", ctrl.rdata)
+        assert reparsed.rdata == ctrl.rdata
+
+    @pytest.mark.parametrize(
+        ("rdtype", "bad_text"),
+        [
+            ("A", "192.0.2.1 ; trailing comment"),
+            ("A", "192.0.2.1\n192.0.2.2"),
+            ("A", "192.0.2.1\r\n"),
+            ("A", "192.0.2.1\n; comment"),
+            ("TXT", '"hello" ; comment'),
+            ("CAA", '128 issuewild ";" ; trailing'),
+        ],
+    )
+    def test_rejects_multiline_and_unquoted_comment_rdata(
+        self, rdtype: str, bad_text: str
+    ) -> None:
+        with pytest.raises(RecordParseError):
+            parse_rdata_text(rdtype, bad_text)
+
     def test_empty_rdata_rejected(self) -> None:
         with pytest.raises(RecordParseError, match="Empty rdata text"):
             parse_rdata_text("TXT", "   ")
