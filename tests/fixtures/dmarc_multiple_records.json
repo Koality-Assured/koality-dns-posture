@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "domain": "multi-dmarc.example",
+  "notes": "Invalid multiple DMARC TXT records fixture (RFC 9989).",
+  "responses": [
+    {
+      "name": "_dmarc.multi-dmarc.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=none\"",
+        "\"v=DMARC1; p=reject\""
+      ]
+    }
+  ]
+}

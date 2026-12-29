@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "mail.org.example",
+  "notes": "Organizational-domain fallback fixture: mail.org.example has no direct _dmarc record and inherits _dmarc.org.example via pinned PSL.",
+  "responses": [
+    {
+      "name": "_dmarc.org.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=none; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@org.example\""
+      ]
+    }
+  ]
+}

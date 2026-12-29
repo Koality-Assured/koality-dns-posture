@@ -1,0 +1,63 @@
+{
+  "schema_version": "1",
+  "domain": "example.com",
+  "notes": "POC replay demo combining RFC 7208 SPF, RFC 9989 DMARC, and RFC 6376 DKIM findings in one deterministic capture (synthetic RFC 5737/3849 only).",
+  "responses": [
+    {
+      "name": "example.com",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": [
+        "192.0.2.10"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "10 mail.example.com."
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.0/24 +all\""
+      ]
+    },
+    {
+      "name": "_dmarc.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=none; sp=none; pct=50; rua=mailto:dmarc-feedback@example.com\""
+      ]
+    },
+    {
+      "name": "selector1._domainkey.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
+      ]
+    },
+    {
+      "name": "default._domainkey.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DKIM1; p=\""
+      ]
+    },
+    {
+      "name": "s1._domainkey.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DKIM1; k=rsa; h=sha1:sha256; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
+      ]
+    }
+  ]
+}

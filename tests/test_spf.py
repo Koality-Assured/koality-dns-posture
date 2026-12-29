@@ -443,6 +443,26 @@ class TestSpfEdgeCases:
             for f in res.findings
         )
 
+    @pytest.mark.parametrize(
+        "bad_record",
+        [
+            '"v=spf1 include:localhost -all"',
+            '"v=spf1 include:192.0.2.1 -all"',
+            '"v=spf1 redirect=localhost"',
+        ],
+    )
+    def test_non_macro_domain_spec_errors_emit_syntax_error_only(
+        self, bad_record: str
+    ) -> None:
+        resolver = _capture_resolver(
+            [{"name": "domerr.example", "rdtype": "TXT", "records": [bad_record]}]
+        )
+        res = spf.validate("domerr.example", resolver)
+        assert res.status == "permerror"
+        rule_ids = {f["rule_id"] for f in res.findings}
+        assert spf.RULE_SYNTAX_ERROR in rule_ids
+        assert spf.RULE_MACRO_SYNTAX_ERROR not in rule_ids
+
 
 class TestSpfCliIntegration:
     def test_cli_emits_envelope_findings_exit_1_and_deterministic_bytes(
@@ -471,7 +491,9 @@ class TestSpfCliIntegration:
         assert validate_envelope(envelope) == []
         assert envelope["ext_dns_spf"]["dns_lookups"] == 11
         assert envelope["ext_dns_spf"]["status"] == "permerror"
-        assert envelope["findings"][0]["rule_id"] == spf.RULE_LOOKUP_LIMIT_EXCEEDED
+        assert spf.RULE_LOOKUP_LIMIT_EXCEEDED in {
+            f["rule_id"] for f in envelope["findings"]
+        }
 
     def test_cli_valid_spf_exit_0(self, monkeypatch: pytest.MonkeyPatch) -> None:
         code, raw = _run_cli(
