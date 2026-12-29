@@ -101,13 +101,16 @@ class TestZoneParser:
         zone = load_zone_file(FIXTURES / "example_com.zone")
         assert zone.source_format == "bind-zone"
         assert zone.origin == "example.com"
-        assert "example.com" in zone.owner_names
-        assert "www.example.com" in zone.owner_names
-        assert "api.example.com" in zone.owner_names
-        assert "_dmarc.example.com" in zone.owner_names
-        assert "_https._tcp.example.com" in zone.owner_names
-        assert "ptrhost.example.com" in zone.owner_names
-        assert "example.com" in zone.wildcard_owners
+        owners = set(zone.owner_names)
+        assert {
+            "example.com",
+            "www.example.com",
+            "api.example.com",
+            "_dmarc.example.com",
+            "_https._tcp.example.com",
+            "ptrhost.example.com",
+        } <= owners
+        assert "example.com" in set(zone.wildcard_owners)
 
         for expected_type in (
             "A",
@@ -162,7 +165,7 @@ class TestZoneParser:
         axfr = load_axfr_file(FIXTURES / "example_com_axfr.txt")
         assert axfr.source_format == "axfr"
         assert axfr.origin == "example.com"
-        assert "axfr-host.example.com" in axfr.owner_names
+        assert "axfr-host.example.com" in set(axfr.owner_names)
         # Duplicate closing SOA in dig AXFR output is deduplicated
         assert axfr.record_type_counts["SOA"] == 1
 
@@ -409,14 +412,19 @@ class TestDeterministicEnumeration:
         assert enum1.to_dict() == enum2.to_dict()
         assert enum1.base_domain == "example.com"
         assert list(enum1.candidates) == sorted(set(enum1.candidates))
-        assert "partner.example.org" in enum1.out_of_scope_names
-        assert "partner.example.org" not in enum1.candidates
-        assert "ct-shadow.example.com" in enum1.ct_only_names
-        assert "axfr-host.example.com" in enum1.candidates
-        assert "staging.example.com" in enum1.candidates
-        assert "beta.example.com" in enum1.candidates
+        out_of_scope = set(enum1.out_of_scope_names)
+        candidates = set(enum1.candidates)
+        ct_only = set(enum1.ct_only_names)
+        assert "partner.example.org" in out_of_scope
+        assert "partner.example.org" not in candidates
+        assert "ct-shadow.example.com" in ct_only
+        assert {
+            "axfr-host.example.com",
+            "staging.example.com",
+            "beta.example.com",
+        } <= candidates
         for lbl in PINNED_CANDIDATE_LABELS:
-            assert f"{lbl}.example.com" in enum1.candidates
+            assert f"{lbl}.example.com" in candidates
 
     @pytest.mark.parametrize(
         "bad_labels",
