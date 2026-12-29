@@ -20,9 +20,9 @@
 
 ---
 
-## Status: Slices 0, 1, 2 & 3 (Foundation + SPF + DMARC/DKIM + DNSSEC/CAA/MX)
+## Status: Slices 0, 1, 2, 3 & 4 (Foundation + SPF + DMARC/DKIM + DNSSEC/CAA/MX + Zone/CT Enumeration)
 
-This repository currently implements **Slice 0 (Foundation)**, **Slice 1 (SPF Validator — RFC 7208)**, **Slice 2 (DMARC — RFC 9989 & DKIM — RFC 6376 Evaluator)**, and **Slice 3 (DNSSEC, CAA & MX Hygiene)** of `koality-dns-posture`:
+This repository currently implements **Slice 0 (Foundation)**, **Slice 1 (SPF Validator — RFC 7208)**, **Slice 2 (DMARC — RFC 9989 & DKIM — RFC 6376 Evaluator)**, **Slice 3 (DNSSEC, CAA & MX Hygiene)**, and **Slice 4 (Zone-data Ingestion & Deterministic Enumeration)** of `koality-dns-posture`:
 
 - **Resolver abstraction** (`src/dns_posture/resolver.py`) with two backends:
   - `CaptureResolver`: offline replay backed by normalized JSON captures (TTLs stripped, RRsets deduplicated and sorted, RCODE preserved).
@@ -35,11 +35,16 @@ This repository currently implements **Slice 0 (Foundation)**, **Slice 1 (SPF Va
 - **RFC 4033–4035 / RFC 5155 / RFC 8301 / RFC 9276 DNSSEC evaluator** (`src/dns_posture/dnssec.py`): `DS` → `DNSKEY` matching (`key_id`, `make_ds`), cryptographic `RRSIG` verification via `dnspython[dnssec]` (`validate_rrsig`) with deterministic timestamps (no wall-clock `time.time()`), weak/deprecated algorithm and digest flagging (`RSAMD5`, `DSA`, `RSASHA1`, `RSASHA1-NSEC3-SHA1`, `ECC-GOST`, `SHA-1`/`GOST` DS digests), missing `DS`/`DNSKEY`/`RRSIG` handling, and NSEC3 hygiene checks (opt-out flag, iterations, non-empty salt, unknown hash algorithm).
 - **RFC 8659 CAA evaluator** (`src/dns_posture/caa.py`): tree-climbing to the Relevant RRset over captured/resolved ancestors bounded at the organizational domain (pinned PSL snapshot), `flags`/`tag`/`value` parsing with non-UTF-8 and control-char safety, critical-flag semantics (unknown critical tag blocks issuance), reserved flag bit checks, `issue`/`issuewild` precedence (RFC 8659 §4.2–§4.3), and `iodef` URI scheme checks.
 - **RFC 7505 / RFC 5321 / RFC 2181 MX hygiene evaluator** (`src/dns_posture/mx.py`): mechanical facts only (thresholds and severity mapping deferred to policy packs) — RFC 7505 null MX (`0 .`) and null-with-other-MX violations, duplicate targets/preferences, self-pointing and invalid targets (IP literals, `localhost`), MX-to-CNAME alias checks and CNAME loops, MX delegation loops, and SPF-authorizes-senders vs missing/null MX contradictions.
+- **Safe offline zone/AXFR/CT ingestion & deterministic enumeration** (`src/dns_posture/safe_io.py`, `src/dns_posture/zone.py`, `src/dns_posture/ct.py`, `src/dns_posture/enumeration.py`):
+  - **BIND zone-file & AXFR artifact parser**: supports `$ORIGIN`, `$TTL`, `@`, relative vs FQDN names, owner inheritance, comments (`;`), multi-line `(...)` records, quoted TXT strings, and standard RR types (`A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, `SRV`, `CAA`, `DS`, `DNSKEY`, `RRSIG`, `NSEC`, `NSEC3`, `TLSA`, `SOA`, `PTR`). **Fails closed on `$INCLUDE`, `$GENERATE`, and unknown `$DIRECTIVE` lines** (no arbitrary local file read, no expansion bombs, zero live AXFR calls).
+  - **CT-log snapshot ingestion**: parses offline `crt.sh` JSON arrays and RFC 9162-shaped JSON snapshots under strict RFC 8259 parsing (rejects `NaN`/`Infinity`, float overflow, duplicate keys, lone surrogates, deep nesting, and >4300-digit integers). Strips single leftmost wildcards (`*.example.com` -> `example.com`), normalizes IDNA labels to lowercase ASCII punycode, deduplicates, sorts canonically, and safely flags malformed hostnames and IP literals in `rejected_names`.
+  - **Deterministic candidate assembly**: union of zone owner names, AXFR owner names, CT names, and a small pinned finite label set (`_dmarc`, `autodiscover`, `ftp`, `mail`, `mx`, `ns1`, `ns2`, `smtp`, `webmail`, `www`) plus optional `--candidate-labels`, scoped to the target domain and sorted canonically.
+  - **Hardened file I/O**: single-descriptor `os.open` (`O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_BINARY`) with `lstat`/`fstat` regular-file and `(st_dev, st_ino)` checks, chunked size caps, symlink/NTFS junction rejection across both non-collapsed and `normpath`-collapsed prefixes, DOS device / ADS / drive-relative / rooted-without-drive rejection, Unicode `Cc`/`Cf`/`Cs`/`U+2028`/`U+2029` rejection, and atomic writes with input-collision checks and POSIX `fchmod` mode preservation.
 - **Canonical findings envelope v0 emitter & validator** (`src/dns_posture/envelope.py`) validating against the vendored schema [`schemas/findings-envelope-v0.schema.json`](schemas/findings-envelope-v0.schema.json) (`Koality-Assured/koality-findings-normalizer@fb3e585`), setting `location.path` to the normalized domain (no fake `start_line`), scoping additive fields under `ext_dns_*`, and computing deterministic SHA-256 `finding_id` / `evidence_hash` values with epoch sentinel timestamp defaults (`1970-01-01T00:00:00Z`).
 - **`dpc` CLI** (`src/dns_posture/cli.py`): emits UTF-8 LF output directly through binary stdout (`sys.stdout.buffer`) with stable exit codes (`0`, `1`, `2`).
 - **No LLM calls and no network calls in default mode.**
 
-The remaining check family (Slice 4), standalone capture/replay CLI pair (Slice 5), and versioned policy packs / published image (Slice 6) are **not implemented yet** — see [Roadmap](#roadmap) below.
+The standalone capture/replay CLI pair (Slice 5) and versioned policy packs / published image (Slice 6) are **not implemented yet** — see [Roadmap](#roadmap) below.
 
 ## Install
 
@@ -77,6 +82,12 @@ dpc check lookups.example --capture tests/fixtures/spf_too_many_lookups.json --j
 
 # Write deterministic UTF-8 LF output to a file with explicit ingestion timestamp
 dpc check example.com --capture tests/fixtures/example_com_capture.json --json --out envelope.json --ingested-at 2026-12-28T12:00:00Z
+
+# Offline deterministic zone + CT snapshot scan (zero network calls)
+dpc scan --zone tests/fixtures/example_com.zone --ct tests/fixtures/ct_crtsh_example_com.json --json
+
+# Offline AXFR artifact + RFC 9162 CT snapshot with extra candidate labels
+dpc scan --axfr tests/fixtures/example_com_axfr.txt --ct tests/fixtures/ct_rfc9162_example_com.json --candidate-labels staging,beta --json
 
 # Explicitly allow read-only live DNS queries via dnspython
 dpc check example.com --allow-live --json
@@ -135,7 +146,7 @@ pytest tests
 | Slice 1 | SPF validator (RFC 7208 record selection, ABNF syntax, macro validation, 10-lookup limit) | **Implemented** |
 | Slice 2 | DMARC / DKIM evaluator (RFC 9989 policy grading, pinned PSL snapshot, bounded selector discovery per RFC 6376) | **Implemented** |
 | Slice 3 | DNSSEC chain checks (RFC 4033–4035 / 5155 / 8301 / 9276), CAA (RFC 8659), MX hygiene (RFC 7505) | **Implemented** |
-| Slice 4 | Zone-data ingestion (BIND zone files, AXFR artifacts, CT-log snapshots) | Planned |
+| Slice 4 | Zone-data ingestion (BIND zone files, AXFR artifacts, CT-log snapshots, deterministic enumeration, `dpc scan`) | **Implemented** |
 | Slice 5 | Record/replay CLI pair (`dpc capture` / `dpc replay`) with CI determinism gate | Planned |
 | Slice 6 | Versioned policy packs, published container image, full read-only release | Planned |
 

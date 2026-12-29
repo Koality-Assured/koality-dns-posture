@@ -1,0 +1,20 @@
+[
+  {
+    "issuer_ca_id": 1234,
+    "issuer_name": "C=US, O=Example CA, CN=Synthetic Test CA",
+    "common_name": "EXAMPLE.COM",
+    "name_value": "*.example.com\nwww.example.com\nAPI.EXAMPLE.COM.\nct-shadow.example.com",
+    "id": 900001,
+    "not_before": "2026-01-01T00:00:00",
+    "not_after": "2027-01-01T00:00:00"
+  },
+  {
+    "issuer_ca_id": 1234,
+    "issuer_name": "C=US, O=Example CA, CN=Synthetic Test CA",
+    "common_name": "b\u00fccher.example.com",
+    "name_value": "b\u00fccher.example.com\nct-shadow.example.com\npartner.example.org\n192.0.2.1\nbad host.example.com\n*.*.example.com",
+    "id": 900002,
+    "not_before": "2026-02-01T00:00:00",
+    "not_after": "2027-02-01T00:00:00"
+  }
+]

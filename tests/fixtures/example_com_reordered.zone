@@ -1,0 +1,29 @@
+; Reordered synthetic zone file with different TTLs and casing (same semantics)
+$TTL 120
+$ORIGIN EXAMPLE.COM.
+
+ptrhost.example.com. 900 IN PTR APP.EXAMPLE.COM.
+*.EXAMPLE.COM. 60 IN A 192.0.2.99
+API 30 IN A 203.0.113.20
+app 600 IN A 203.0.113.10
+www 600 IN CNAME app.example.com.
+mail2 600 IN A 198.51.100.25
+mail 600 IN A 192.0.2.25
+ns2 600 IN A 198.51.100.53
+ns1 600 IN A 192.0.2.53
+_https._tcp 600 IN SRV 10 5 443 app.example.com.
+selector1._domainkey 600 IN TXT "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB"
+_spf 600 IN TXT "v=spf1 ip4:192.0.2.0/24 -all"
+_dmarc 600 IN TXT "v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com"
+example.com. IN 60 DS 11799 13 2 3e44945cf26f52fac51cfef25579831a936d2d7cf158b6e19cccea4fbf606208
+example.com. IN 60 DNSKEY 257 3 13 9KfFVqBO1DklS0joh/Lb9p9SRT/r6uwJ 0CCiy25I5BPXF/T2Dn78eBqpHAsGppt4 z0HmGsOqe6JnGjhFutao3A==
+example.com. IN 60 CAA 128 issuewild ";"
+example.com. IN 60 CAA 0 issue "letsencrypt.org"
+example.com. IN 60 TXT "v=spf1 " "include:_spf.example.com -all"
+example.com. IN 60 AAAA 2001:0db8:0000:0000:0000:0000:0000:0001
+example.com. IN 60 A 192.0.2.1
+example.com. IN 60 MX 20 mail2.example.com.
+example.com. IN 60 MX 10 mail.example.com.
+example.com. IN 60 NS ns2.example.com.
+example.com. IN 60 NS ns1.example.com.
+EXAMPLE.COM. IN 60 SOA ns1.example.com. hostmaster.example.com. 2026122901 7200 900 1209600 300
