@@ -38,7 +38,7 @@ _TAG_RE = re.compile(r"\A[a-z0-9]+\Z")
 _PARAM_TAG_RE = re.compile(r"\A[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\Z")
 _IODEF_SCHEMES: frozenset[str] = frozenset({"mailto", "http", "https"})
 _ISSUER_LABEL_RE = re.compile(r"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
-_OCTAL_ESCAPE_RE = re.compile(r"\\[0-9]{3}")
+_OCTAL_ESCAPE_RE = re.compile(r"(?<!\\)(?:\\\\)*\\([0-9]{3})")
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ def _has_unsafe_bytes_or_controls(rec: CaaRecord) -> bool:
         return True
     # Check dnspython decimal escape sequences (\DDD) in canonical rdata token
     for match in _OCTAL_ESCAPE_RE.finditer(rec.rdata):
-        octet = int(match.group(0)[1:], 10)
+        octet = int(match.group(1), 10)
         if octet < 32 or octet >= 127:
             return True
     return False
@@ -132,9 +132,9 @@ def _parse_issue_value(value: str) -> tuple[str | None, str | None]:
             return None, f"invalid issuer-domain-name {issuer_raw!r}"
         issuer_norm = issuer_raw.rstrip(".").lower()
 
-    # Pure ";" denial has a single empty trailing segment after ";"
-    if issuer_norm == "" and len(params) == 1 and params[0].strip(" \t") == "":
-        return "", None
+    # Pure ";" denial or single trailing ";" (RFC 8659 §4.2) has one empty segment.
+    if len(params) == 1 and params[0].strip(" \t") == "":
+        return issuer_norm, None
 
     for param in params:
         stripped = param.strip(" \t")
@@ -163,8 +163,10 @@ def _validate_iodef_uri(value: str) -> str | None:
         return f"iodef URI scheme {scheme!r} must be mailto, http, or https"
     if scheme in ("http", "https") and not parsed.netloc:
         return f"iodef {scheme} URI is missing host"
-    if scheme == "mailto" and "@" not in parsed.path:
-        return "iodef mailto URI is missing address"
+    if scheme == "mailto":
+        local, sep, domain = parsed.path.partition("@")
+        if not sep or not local or not domain or "@" in domain:
+            return "iodef mailto URI must contain non-empty local and domain parts"
     return None
 
 

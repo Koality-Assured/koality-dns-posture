@@ -124,9 +124,9 @@ class TestDnssecEvaluator:
                 resp["records"] = [" ".join(parts)]
             elif resp["rdtype"] == "DNSKEY":
                 parts = resp["records"][0].split()
-                parts[0] = "0"  # missing ZONE bit
-                parts[1] = "2"  # invalid protocol (!= 3)
-                resp["records"] = [" ".join(parts)]
+                no_zone_key = " ".join(["0", *parts[1:]])
+                bad_proto_key = " ".join(["257", "2", *parts[2:]])
+                resp["records"] = [no_zone_key, bad_proto_key]
         resolver = CaptureResolver(load_capture_text(json.dumps(data)))
         res = dnssec.evaluate("signed.example", resolver)
         rule_ids = {f["rule_id"] for f in res.findings}
@@ -213,6 +213,227 @@ class TestDnssecEvaluator:
         assert dnssec.RULE_MISSING_DS in rule_ids
         assert dnssec.RULE_MISSING_DNSKEY in rule_ids
         assert dnssec.RULE_RRSIG_INVALID_WINDOW in rule_ids
+
+    def test_ksk_zsk_chain_requires_verified_rrsig_dnskey(self) -> None:
+        from datetime import datetime, timezone
+
+        import dns.dnssec
+        import dns.name
+        import dns.rdata
+        import dns.rdataclass
+        import dns.rdataset
+        import dns.rdatatype
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        domain = "kskzsk.example"
+        owner = dns.name.from_text(f"{domain}.")
+        ksk_priv = ec.generate_private_key(ec.SECP256R1())
+        zsk_priv = ec.generate_private_key(ec.SECP256R1())
+        ksk = dns.dnssec.make_dnskey(
+            ksk_priv.public_key(), "ECDSAP256SHA256", flags=257
+        )
+        zsk = dns.dnssec.make_dnskey(
+            zsk_priv.public_key(), "ECDSAP256SHA256", flags=256
+        )
+        ds = dns.dnssec.make_ds(
+            owner, ksk, "SHA256", policy=dns.dnssec.allow_all_policy
+        )
+        inc = int(datetime(2026, 12, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp())
+        exp = int(datetime(2027, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp())
+
+        a_rdataset = dns.rdataset.Rdataset(dns.rdataclass.IN, dns.rdatatype.A)
+        a_rdataset.ttl = 300
+        a_rdataset.add(
+            dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.A, "192.0.2.50"), 300
+        )
+        sig_a = dns.dnssec.sign(
+            (owner, a_rdataset),
+            zsk_priv,
+            owner,
+            zsk,
+            inception=inc,
+            expiration=exp,
+            origin=owner,
+            policy=dns.dnssec.allow_all_policy,
+        )
+
+        # Without RRSIG DNSKEY: ZSK is NOT chained to DS -> incomplete, never valid.
+        no_dnskey_sig = dnssec.evaluate(
+            domain,
+            _capture_resolver(
+                [
+                    {"name": domain, "rdtype": "A", "records": ["192.0.2.50"]},
+                    {"name": domain, "rdtype": "DS", "records": [ds.to_text()]},
+                    {
+                        "name": domain,
+                        "rdtype": "DNSKEY",
+                        "records": [ksk.to_text(), zsk.to_text()],
+                    },
+                    {"name": domain, "rdtype": "RRSIG", "records": [sig_a.to_text()]},
+                ]
+            ),
+            ingested_at="2026-12-28T12:00:00Z",
+        )
+        assert no_dnskey_sig.status == "incomplete"
+        assert no_dnskey_sig.rrsig_unverifiable == 1
+        assert dnssec.RULE_RRSIG_UNVERIFIABLE in {
+            f["rule_id"] for f in no_dnskey_sig.findings
+        }
+
+        # With KSK-signed RRSIG DNSKEY: full DS -> KSK -> RRSIG DNSKEY -> ZSK -> RRSIG A chain.
+        dk_rdataset = dns.rdataset.Rdataset(dns.rdataclass.IN, dns.rdatatype.DNSKEY)
+        dk_rdataset.ttl = 300
+        dk_rdataset.add(ksk, 300)
+        dk_rdataset.add(zsk, 300)
+        sig_dk = dns.dnssec.sign(
+            (owner, dk_rdataset),
+            ksk_priv,
+            owner,
+            ksk,
+            inception=inc,
+            expiration=exp,
+            origin=owner,
+            policy=dns.dnssec.allow_all_policy,
+        )
+        chained = dnssec.evaluate(
+            domain,
+            _capture_resolver(
+                [
+                    {"name": domain, "rdtype": "A", "records": ["192.0.2.50"]},
+                    {"name": domain, "rdtype": "DS", "records": [ds.to_text()]},
+                    {
+                        "name": domain,
+                        "rdtype": "DNSKEY",
+                        "records": [ksk.to_text(), zsk.to_text()],
+                    },
+                    {
+                        "name": domain,
+                        "rdtype": "RRSIG",
+                        "records": [sig_a.to_text(), sig_dk.to_text()],
+                    },
+                ]
+            ),
+            ingested_at="2026-12-28T12:00:00Z",
+        )
+        assert chained.status == "valid"
+        assert chained.rrsig_verified == 2
+        assert chained.findings == ()
+
+    def test_parent_signed_rrsig_ds_unverifiable_without_parent_dnskey(self) -> None:
+        from datetime import datetime, timezone
+
+        import dns.dnssec
+        import dns.name
+        import dns.rdataclass
+        import dns.rdataset
+        import dns.rdatatype
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        child = "child.parent.example"
+        parent = "parent.example"
+        child_owner = dns.name.from_text(f"{child}.")
+        parent_owner = dns.name.from_text(f"{parent}.")
+        inc = int(datetime(2026, 12, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp())
+        exp = int(datetime(2027, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp())
+
+        child_priv = ec.generate_private_key(ec.SECP256R1())
+        child_dk = dns.dnssec.make_dnskey(
+            child_priv.public_key(), "ECDSAP256SHA256", flags=257
+        )
+        child_ds = dns.dnssec.make_ds(
+            child_owner, child_dk, "SHA256", policy=dns.dnssec.allow_all_policy
+        )
+        parent_priv = ec.generate_private_key(ec.SECP256R1())
+        parent_dk = dns.dnssec.make_dnskey(
+            parent_priv.public_key(), "ECDSAP256SHA256", flags=257
+        )
+        ds_rdataset = dns.rdataset.Rdataset(dns.rdataclass.IN, dns.rdatatype.DS)
+        ds_rdataset.ttl = 300
+        ds_rdataset.add(child_ds, 300)
+        sig_ds = dns.dnssec.sign(
+            (child_owner, ds_rdataset),
+            parent_priv,
+            parent_owner,
+            parent_dk,
+            inception=inc,
+            expiration=exp,
+            origin=child_owner,
+            policy=dns.dnssec.allow_all_policy,
+        )
+
+        # Without parent DNSKEY: unverifiable (info), NOT invalid (high)
+        without_parent = dnssec.evaluate(
+            child,
+            _capture_resolver(
+                [
+                    {"name": child, "rdtype": "DS", "records": [child_ds.to_text()]},
+                    {
+                        "name": child,
+                        "rdtype": "DNSKEY",
+                        "records": [child_dk.to_text()],
+                    },
+                    {"name": child, "rdtype": "RRSIG", "records": [sig_ds.to_text()]},
+                ]
+            ),
+            ingested_at="2026-12-28T12:00:00Z",
+        )
+        assert without_parent.status == "incomplete"
+        rule_ids = {f["rule_id"] for f in without_parent.findings}
+        assert dnssec.RULE_RRSIG_INVALID not in rule_ids
+        assert dnssec.RULE_RRSIG_UNVERIFIABLE in rule_ids
+
+        # With parent DNSKEY: cryptographically verifies DS signature
+        with_parent = dnssec.evaluate(
+            child,
+            _capture_resolver(
+                [
+                    {"name": child, "rdtype": "DS", "records": [child_ds.to_text()]},
+                    {
+                        "name": child,
+                        "rdtype": "DNSKEY",
+                        "records": [child_dk.to_text()],
+                    },
+                    {"name": child, "rdtype": "RRSIG", "records": [sig_ds.to_text()]},
+                    {
+                        "name": parent,
+                        "rdtype": "DNSKEY",
+                        "records": [parent_dk.to_text()],
+                    },
+                ]
+            ),
+            ingested_at="2026-12-28T12:00:00Z",
+        )
+        assert with_parent.status == "valid"
+        assert with_parent.rrsig_verified == 1
+        assert with_parent.findings == ()
+
+    def test_nsec3_reserved_flags_and_covered_servfail(self) -> None:
+        n3_res = dnssec.evaluate(
+            "resflag.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "resflag.example",
+                        "rdtype": "NSEC3",
+                        "records": ["1 2 0 - 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A"],
+                    }
+                ]
+            ),
+        )
+        assert dnssec.RULE_NSEC3_RESERVED_FLAGS in {
+            f["rule_id"] for f in n3_res.findings
+        }
+
+        data = json.loads((FIXTURES / "dnssec_valid_signed.json").read_text("utf-8"))
+        for resp in data["responses"]:
+            if resp["rdtype"] == "A":
+                resp["rcode"] = "SERVFAIL"
+                resp["records"] = []
+        err_res = dnssec.evaluate(
+            "signed.example", CaptureResolver(load_capture_text(json.dumps(data)))
+        )
+        assert err_res.status == "temperror"
+        assert dnssec.RULE_LOOKUP_ERROR in {f["rule_id"] for f in err_res.findings}
 
 
 class TestCaaEvaluator:
@@ -362,6 +583,43 @@ class TestCaaEvaluator:
         assert res.status == "temperror"
         assert caa.RULE_LOOKUP_ERROR in {f["rule_id"] for f in res.findings}
 
+    def test_minor_edge_cases_trailing_semi_escaped_backslash_and_empty_mailto(
+        self,
+    ) -> None:
+        ok = caa.evaluate(
+            "edge.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "edge.example",
+                        "rdtype": "CAA",
+                        "records": [
+                            '0 issue "ca.example.net;"',
+                            '0 issue "ca2.example.net; accounturi=a\\\\000b"',
+                        ],
+                    }
+                ]
+            ),
+        )
+        assert ok.status == "valid"
+        assert ok.non_wildcard_issuers == ("ca.example.net", "ca2.example.net")
+        assert ok.findings == ()
+
+        bad_mailto = caa.evaluate(
+            "mailto.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "mailto.example",
+                        "rdtype": "CAA",
+                        "records": ['0 iodef "mailto:@"'],
+                    }
+                ]
+            ),
+        )
+        assert bad_mailto.status == "invalid"
+        assert caa.RULE_MALFORMED_RECORD in {f["rule_id"] for f in bad_mailto.findings}
+
 
 class TestMxHygieneEvaluator:
     def test_cname_record_parser(self) -> None:
@@ -494,6 +752,76 @@ class TestMxHygieneEvaluator:
         )
         assert err.status == "temperror"
         assert mx.RULE_LOOKUP_ERROR in {f["rule_id"] for f in err.findings}
+
+    def test_spf_redirect_and_include_to_deny_and_underscore_mx_target(self) -> None:
+        redir_deny = mx.evaluate(
+            "rdeny.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "rdeny.example",
+                        "rdtype": "TXT",
+                        "records": ['"v=spf1 redirect=_deny.rdeny.example"'],
+                    },
+                    {
+                        "name": "_deny.rdeny.example",
+                        "rdtype": "TXT",
+                        "records": ['"v=spf1 -all"'],
+                    },
+                ]
+            ),
+        )
+        assert redir_deny.spf_allows_senders is False
+        assert mx.RULE_SPF_WITHOUT_MX not in {f["rule_id"] for f in redir_deny.findings}
+
+        inc_deny = mx.evaluate(
+            "ideny.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "ideny.example",
+                        "rdtype": "TXT",
+                        "records": ['"v=spf1 include:_deny.ideny.example -all"'],
+                    },
+                    {
+                        "name": "_deny.ideny.example",
+                        "rdtype": "TXT",
+                        "records": ['"v=spf1 -all"'],
+                    },
+                ]
+            ),
+        )
+        assert inc_deny.spf_allows_senders is False
+        assert mx.RULE_SPF_WITHOUT_MX not in {f["rule_id"] for f in inc_deny.findings}
+
+        bare_soft = mx.evaluate(
+            "soft.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "soft.example",
+                        "rdtype": "TXT",
+                        "records": ['"v=spf1 ~all"'],
+                    }
+                ]
+            ),
+        )
+        assert bare_soft.spf_allows_senders is False
+
+        underscore = mx.evaluate(
+            "us.example",
+            _capture_resolver(
+                [
+                    {
+                        "name": "us.example",
+                        "rdtype": "MX",
+                        "records": ["10 _bad.us.example."],
+                    }
+                ]
+            ),
+        )
+        assert underscore.status == "invalid"
+        assert mx.RULE_INVALID_TARGET in {f["rule_id"] for f in underscore.findings}
 
 
 class TestSlice3CliIntegration:

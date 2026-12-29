@@ -29,6 +29,8 @@ from dns_posture.spf import validate as validate_spf
 RULE_VERSION = "rfc7505"
 MAX_CNAME_HOPS = 10
 MAX_MX_CHAIN_DEPTH = 8
+MAX_MX_GRAPH_VISITS = 64
+MAX_SPF_CHECK_STEPS = 16
 
 # Rule IDs (kebab-case dns-mx-*)
 RULE_MISSING = "dns-mx-missing"
@@ -102,21 +104,82 @@ def _validate_mx_target(exchange: str) -> str | None:
         normalize_domain(exchange)
     except CaptureError as exc:
         return f"invalid domain target {exchange!r}: {exc}"
+    if "_" in exchange:
+        return (
+            f"underscore label in target {exchange!r} is not valid LDH "
+            "per RFC 5321 §2.3.5"
+        )
     return None
 
 
-def _spf_allows_senders(spf_result: SpfValidationResult | None) -> bool:
-    """Return True if an SPF record authorizes any sender (not pure `-all` deny)."""
+def _spf_allows_senders(
+    spf_result: SpfValidationResult | None,
+    resolver: Resolver,
+    *,
+    ingested_at: str | None = None,
+    _visited: set[str] | None = None,
+    _steps: list[int] | None = None,
+) -> bool:
+    """Return True if an SPF record explicitly authorizes senders (Pass qualifier `+`).
+
+    Recursively evaluates `include:` and `redirect=` targets (bounded and cycle-safe)
+    before treating them as authorizing. Bare `~all`, `?all`, and `-all` with no
+    authorizing mechanism return False.
+    """
     if spf_result is None or spf_result.status != "valid":
         return False
+    visited = _visited if _visited is not None else {spf_result.domain}
+    steps = _steps if _steps is not None else [0]
+    if steps[0] >= MAX_SPF_CHECK_STEPS:
+        return False
+    steps[0] += 1
+
     for term in spf_result.terms:
-        if term.kind == "modifier" and term.name == "redirect":
-            return True
         if term.kind == "mechanism":
             qualifier = term.qualifier or "+"
-            if term.name == "all" and qualifier != "-":
+            if qualifier != "+":
+                continue
+            if term.name == "include":
+                target = term.argument or ""
+                if not target or "%" in target:
+                    continue
+                try:
+                    norm_target = normalize_domain(target)
+                except CaptureError:
+                    continue
+                if norm_target in visited:
+                    continue
+                visited.add(norm_target)
+                nested = validate_spf(norm_target, resolver, ingested_at=ingested_at)
+                if _spf_allows_senders(
+                    nested,
+                    resolver,
+                    ingested_at=ingested_at,
+                    _visited=visited,
+                    _steps=steps,
+                ):
+                    return True
+            else:
                 return True
-            if term.name != "all" and qualifier != "-":
+        elif term.kind == "modifier" and term.name == "redirect":
+            target = term.argument or ""
+            if not target or "%" in target:
+                continue
+            try:
+                norm_target = normalize_domain(target)
+            except CaptureError:
+                continue
+            if norm_target in visited:
+                continue
+            visited.add(norm_target)
+            nested = validate_spf(norm_target, resolver, ingested_at=ingested_at)
+            if _spf_allows_senders(
+                nested,
+                resolver,
+                ingested_at=ingested_at,
+                _visited=visited,
+                _steps=steps,
+            ):
                 return True
     return False
 
@@ -170,10 +233,11 @@ def _find_mx_loops(
 ) -> list[str]:
     """Detect MX delegation loops (e.g. `example.com -> mail.example.com -> example.com`)."""
     loops: set[str] = set()
+    visits = [0]
     for target in sorted(set(initial_targets)):
         if target == domain:
             continue
-        _walk_mx_graph(target, [domain, target], resolver, loops)
+        _walk_mx_graph(target, [domain, target], resolver, loops, visits)
     return sorted(loops)
 
 
@@ -182,9 +246,11 @@ def _walk_mx_graph(
     path: list[str],
     resolver: Resolver,
     loops: set[str],
+    visits: list[int],
 ) -> None:
-    if len(path) >= MAX_MX_CHAIN_DEPTH:
+    if len(path) >= MAX_MX_CHAIN_DEPTH or visits[0] >= MAX_MX_GRAPH_VISITS:
         return
+    visits[0] += 1
     next_res = _query_optional(resolver, current, "MX")
     if next_res is None or next_res.rcode not in ("NOERROR", "NXDOMAIN"):
         return
@@ -195,7 +261,7 @@ def _walk_mx_graph(
         if rec.exchange in path:
             loops.add(" -> ".join(path + [rec.exchange]))
         else:
-            _walk_mx_graph(rec.exchange, path + [rec.exchange], resolver, loops)
+            _walk_mx_graph(rec.exchange, path + [rec.exchange], resolver, loops, visits)
 
 
 def evaluate(
@@ -209,7 +275,7 @@ def evaluate(
     norm_domain = normalize_domain(domain)
     if spf_result is None:
         spf_result = validate_spf(norm_domain, resolver, ingested_at=ingested_at)
-    allows_senders = _spf_allows_senders(spf_result)
+    allows_senders = _spf_allows_senders(spf_result, resolver, ingested_at=ingested_at)
 
     findings: list[dict[str, Any]] = []
     mx_res = resolver.query(norm_domain, "MX")

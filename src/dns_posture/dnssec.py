@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+import dns._features
 import dns.dnssec
 import dns.exception
 import dns.name
@@ -59,6 +60,7 @@ RULE_NSEC3_OPT_OUT = "dns-dnssec-nsec3-opt-out"
 RULE_NSEC3_HIGH_ITERATIONS = "dns-dnssec-nsec3-high-iterations"
 RULE_NSEC3_NONEMPTY_SALT = "dns-dnssec-nsec3-nonempty-salt"
 RULE_NSEC3_UNKNOWN_ALGORITHM = "dns-dnssec-nsec3-unknown-algorithm"
+RULE_NSEC3_RESERVED_FLAGS = "dns-dnssec-nsec3-reserved-flags"
 
 # RFC 4034 §2.1.1 / §2.1.2
 _DNSKEY_PROTOCOL = 3
@@ -155,7 +157,7 @@ def _digest_label(digest_type: int) -> str:
 
 
 def _has_crypto_backend() -> bool:
-    return bool(getattr(dns.dnssec, "_have_pyca", False))
+    return bool(dns._features.have("dnssec"))
 
 
 def _ingested_at_to_epoch(ingested_at: str | None) -> int | None:
@@ -228,8 +230,11 @@ def _match_ds_to_dnskeys(
     owner_name: dns.name.Name,
     ds_rec: DsRecord,
     dnskey_objs: list[tuple[DnskeyRecord, dns.rdata.Rdata, int]],
-) -> tuple[bool, str | None]:
-    """Check whether a DS record matches any DNSKEY via `key_id` and `make_ds`."""
+) -> tuple[tuple[int, int] | None, str | None]:
+    """Check whether a DS record matches any DNSKEY via `key_id` and `make_ds`.
+
+    Returns `((key_tag, algorithm), None)` on match, or `(None, reason)` on failure.
+    """
     candidates = [
         item
         for item in dnskey_objs
@@ -237,11 +242,11 @@ def _match_ds_to_dnskeys(
     ]
     if not candidates:
         return (
-            False,
+            None,
             f"no DNSKEY with key_tag={ds_rec.key_tag} and algorithm={ds_rec.algorithm}",
         )
 
-    for _, dk_rd, _ in candidates:
+    for dk_rec, dk_rd, tag in candidates:
         try:
             computed = dns.dnssec.make_ds(
                 owner_name,
@@ -250,10 +255,23 @@ def _match_ds_to_dnskeys(
                 policy=dns.dnssec.allow_all_policy,
             )
         except (dns.exception.UnsupportedAlgorithm, ValueError, TypeError):
-            return False, f"unsupported DS digest type {ds_rec.digest_type}"
+            return None, f"unsupported DS digest type {ds_rec.digest_type}"
         if computed.digest.hex().lower() == ds_rec.digest.lower():
-            return True, None
-    return False, f"digest mismatch for key_tag={ds_rec.key_tag}"
+            return (tag, dk_rec.algorithm), None
+    return None, f"digest mismatch for key_tag={ds_rec.key_tag}"
+
+
+def _query_optional(
+    resolver: Resolver, name: str, rdtype: str
+) -> ResolutionResult | None:
+    """Query parent/optional record without probing uncaptured offline names."""
+    from dns_posture.resolver import CaptureResolver
+
+    if isinstance(resolver, CaptureResolver) and not resolver.has_response(
+        name, rdtype
+    ):
+        return None
+    return resolver.query(name, rdtype)
 
 
 def evaluate(
@@ -398,6 +416,8 @@ def evaluate(
                     ingested_at=ingested_at,
                 )
             )
+            # RFC 4034 §2.1.2: keys with protocol != 3 MUST be ignored for validation.
+            continue
         if not (dk_rec.flags & _DNSKEY_FLAG_ZONE):
             findings.append(
                 build_finding(
@@ -470,6 +490,7 @@ def evaluate(
 
     # Validate DS records and match against DNSKEY
     ds_matched = 0
+    ds_matched_keys: set[tuple[int, int]] = set()
     for ds_rec in ds_records:
         algorithms.add(ds_rec.algorithm)
         digest_types.add(ds_rec.digest_type)
@@ -499,9 +520,10 @@ def evaluate(
                 )
             )
         if dnskey_objs:
-            matched, reason = _match_ds_to_dnskeys(owner_name, ds_rec, dnskey_objs)
-            if matched:
+            matched_key, reason = _match_ds_to_dnskeys(owner_name, ds_rec, dnskey_objs)
+            if matched_key is not None:
                 ds_matched += 1
+                ds_matched_keys.add(matched_key)
             else:
                 has_chain_failure = True
                 findings.append(
@@ -519,14 +541,79 @@ def evaluate(
                     )
                 )
 
-    # Validate RRSIG records
+    # Validate RRSIG records (DNSKEY RRset signatures first so KSK->ZSK chain is established)
     rrsig_verified = 0
     rrsig_failed = 0
     rrsig_unverifiable = 0
+    dnskey_rrset_verified_by_ds = False
     covered_cache: dict[str, ResolutionResult | None] = {}
-    keys_map = {owner_name: dnskey_rdataset}
+    parent_keys_cache: dict[
+        str,
+        tuple[list[tuple[DnskeyRecord, dns.rdata.Rdata, int]], dns.rdataset.Rdataset]
+        | None,
+    ] = {}
 
-    for sig_rec in rrsig_records:
+    ordered_rrsigs = sorted(
+        rrsig_records,
+        key=lambda r: (
+            0 if r.type_covered == "DNSKEY" else 1,
+            r.type_covered,
+            r.key_tag,
+            r.rdata,
+        ),
+    )
+
+    def _get_parent_dnskeys(
+        signer: str,
+    ) -> (
+        tuple[list[tuple[DnskeyRecord, dns.rdata.Rdata, int]], dns.rdataset.Rdataset]
+        | None
+    ):
+        nonlocal lookup_error
+        if signer in parent_keys_cache:
+            return parent_keys_cache[signer]
+        p_res = _query_optional(resolver, signer, "DNSKEY")
+        if p_res is None:
+            parent_keys_cache[signer] = None
+            return None
+        if not _is_acceptable_rcode(p_res.rcode):
+            lookup_error = True
+            findings.append(
+                build_finding(
+                    domain=norm_domain,
+                    rule_id=RULE_LOOKUP_ERROR,
+                    rule_version=RULE_VERSION,
+                    severity="medium",
+                    confidence="high",
+                    message=(
+                        f"DNSSEC parent query for {signer} DNSKEY returned {p_res.rcode}."
+                    ),
+                    evidence=f"{signer} DNSKEY RCODE={p_res.rcode}",
+                    ingested_at=ingested_at,
+                )
+            )
+            parent_keys_cache[signer] = None
+            return None
+        p_objs: list[tuple[DnskeyRecord, dns.rdata.Rdata, int]] = []
+        p_rdataset = dns.rdataset.Rdataset(dns.rdataclass.IN, dns.rdatatype.DNSKEY)
+        p_rdataset.ttl = 0
+        for p_rec in p_res.records:
+            if not isinstance(p_rec, DnskeyRecord):
+                continue
+            if p_rec.protocol != _DNSKEY_PROTOCOL:
+                continue
+            p_rd = dns.rdata.from_text(
+                dns.rdataclass.IN, dns.rdatatype.DNSKEY, p_rec.rdata
+            )
+            p_objs.append((p_rec, p_rd, int(dns.dnssec.key_id(p_rd))))
+            p_rdataset.add(p_rd, 0)
+        if not p_objs:
+            parent_keys_cache[signer] = None
+            return None
+        parent_keys_cache[signer] = (p_objs, p_rdataset)
+        return parent_keys_cache[signer]
+
+    for sig_rec in ordered_rrsigs:
         algorithms.add(sig_rec.algorithm)
         _record_weak_algorithm(
             findings,
@@ -601,9 +688,36 @@ def evaluate(
                 continue
 
         # Signer must match domain or an ancestor zone
-        if sig_rec.signer != norm_domain and not norm_domain.endswith(
-            f".{sig_rec.signer}"
-        ):
+        is_parent_signed = False
+        if sig_rec.signer == norm_domain:
+            active_key_objs = dnskey_objs
+            active_keys_map = {owner_name: dnskey_rdataset}
+        elif norm_domain.endswith(f".{sig_rec.signer}"):
+            is_parent_signed = True
+            parent_bundle = _get_parent_dnskeys(sig_rec.signer)
+            if parent_bundle is None:
+                rrsig_unverifiable += 1
+                findings.append(
+                    build_finding(
+                        domain=norm_domain,
+                        rule_id=RULE_RRSIG_UNVERIFIABLE,
+                        rule_version=RULE_VERSION,
+                        severity="info",
+                        confidence="high",
+                        message=(
+                            f"RRSIG covering {sig_rec.type_covered} is signed by ancestor zone "
+                            f"{sig_rec.signer!r}, whose DNSKEY RRset is not available in capture."
+                        ),
+                        evidence=sig_rec.rdata,
+                        ingested_at=ingested_at,
+                    )
+                )
+                continue
+            active_key_objs, parent_rdataset = parent_bundle
+            active_keys_map = {
+                dns.name.from_text(f"{sig_rec.signer}."): parent_rdataset
+            }
+        else:
             rrsig_failed += 1
             has_chain_failure = True
             findings.append(
@@ -623,15 +737,15 @@ def evaluate(
             )
             continue
 
-        # Skip cryptographic check if DNSKEY missing (already flagged)
-        if not dnskey_objs:
+        # Skip cryptographic check if zone DNSKEY missing (already flagged)
+        if not is_parent_signed and not active_key_objs:
             rrsig_unverifiable += 1
             continue
 
         # Ensure matching key_tag + algorithm exists
         matching_keys = [
             item
-            for item in dnskey_objs
+            for item in active_key_objs
             if item[2] == sig_rec.key_tag and item[0].algorithm == sig_rec.algorithm
         ]
         if not matching_keys:
@@ -678,6 +792,25 @@ def evaluate(
                 norm_domain, sig_rec.type_covered
             )
         covered_res = covered_cache[sig_rec.type_covered]
+        if covered_res is not None and not _is_acceptable_rcode(covered_res.rcode):
+            lookup_error = True
+            rrsig_unverifiable += 1
+            findings.append(
+                build_finding(
+                    domain=norm_domain,
+                    rule_id=RULE_LOOKUP_ERROR,
+                    rule_version=RULE_VERSION,
+                    severity="medium",
+                    confidence="high",
+                    message=(
+                        f"DNSSEC query for covered RRset {norm_domain} "
+                        f"{sig_rec.type_covered} returned {covered_res.rcode}."
+                    ),
+                    evidence=f"{norm_domain} {sig_rec.type_covered} RCODE={covered_res.rcode}",
+                    ingested_at=ingested_at,
+                )
+            )
+            continue
         if covered_res is None or not covered_res.records:
             rrsig_unverifiable += 1
             findings.append(
@@ -733,12 +866,40 @@ def evaluate(
             dns.dnssec.validate_rrsig(
                 (owner_name, rrset_data),
                 rrsig_rd,
-                keys_map,
+                active_keys_map,
                 origin=owner_name,
                 now=verify_time,
                 policy=dns.dnssec.allow_all_policy,
             )
-            rrsig_verified += 1
+            signing_key = (sig_rec.key_tag, sig_rec.algorithm)
+            if not is_parent_signed and ds_matched_keys:
+                key_is_ds_matched = signing_key in ds_matched_keys
+                if sig_rec.type_covered == "DNSKEY" and key_is_ds_matched:
+                    dnskey_rrset_verified_by_ds = True
+                    rrsig_verified += 1
+                elif key_is_ds_matched or dnskey_rrset_verified_by_ds:
+                    rrsig_verified += 1
+                else:
+                    rrsig_unverifiable += 1
+                    findings.append(
+                        build_finding(
+                            domain=norm_domain,
+                            rule_id=RULE_RRSIG_UNVERIFIABLE,
+                            rule_version=RULE_VERSION,
+                            severity="info",
+                            confidence="high",
+                            message=(
+                                f"RRSIG covering {sig_rec.type_covered} is signed by DNSKEY "
+                                f"key_tag={sig_rec.key_tag} algorithm={sig_rec.algorithm}, "
+                                "which is not DS-matched and lacks a verified DS-signed "
+                                "RRSIG covering DNSKEY."
+                            ),
+                            evidence=sig_rec.rdata,
+                            ingested_at=ingested_at,
+                        )
+                    )
+            else:
+                rrsig_verified += 1
         except (
             dns.exception.ValidationFailure,
             dns.exception.UnsupportedAlgorithm,
@@ -796,6 +957,22 @@ def evaluate(
                     message=(
                         f"NSEC3 uses unknown hash algorithm {n3.algorithm}; "
                         "RFC 5155 defines only algorithm 1 (SHA-1)."
+                    ),
+                    evidence=n3.rdata,
+                    ingested_at=ingested_at,
+                )
+            )
+        if n3.flags & 0xFE:
+            findings.append(
+                build_finding(
+                    domain=norm_domain,
+                    rule_id=RULE_NSEC3_RESERVED_FLAGS,
+                    rule_version=RULE_VERSION_NSEC3,
+                    severity="low",
+                    confidence="high",
+                    message=(
+                        f"NSEC3 record sets reserved flag bits (flags={n3.flags}); "
+                        "RFC 5155 §3.1.2 reserves bits 0-6."
                     ),
                     evidence=n3.rdata,
                     ingested_at=ingested_at,
