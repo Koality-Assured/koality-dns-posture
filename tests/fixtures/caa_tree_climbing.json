@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "domain": "app.team.org.example",
+  "notes": "RFC 8659 section 3 tree-climbing: inherits CAA RRset from org.example across unconfigured ancestors.",
+  "responses": [
+    {
+      "name": "org.example",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "0 issue \"letsencrypt.org; validationmethods=dns-01\"",
+        "0 iodef \"mailto:security@org.example\""
+      ]
+    }
+  ]
+}

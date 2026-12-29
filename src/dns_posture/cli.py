@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from dns_posture import __version__
+from dns_posture.caa import evaluate as evaluate_caa
 from dns_posture.capture import CaptureError, load_capture_file, normalize_domain
 from dns_posture.dkim import SelectorError, parse_selector_arg
 from dns_posture.dkim import evaluate as evaluate_dkim
 from dns_posture.dmarc import evaluate as evaluate_dmarc
+from dns_posture.dnssec import evaluate as evaluate_dnssec
 from dns_posture.envelope import (
     EPOCH_SENTINEL,
     build_envelope,
@@ -26,6 +28,7 @@ from dns_posture.envelope import (
     serialize_envelope,
     validate_envelope,
 )
+from dns_posture.mx import evaluate as evaluate_mx
 from dns_posture.records import SUPPORTED_RECORD_TYPES
 from dns_posture.resolver import (
     CaptureResolver,
@@ -187,6 +190,9 @@ def _cmd_check(args: argparse.Namespace) -> int:
     psl_version: dict[str, Any] | None = None
     dkim_summary: dict[str, Any] | None = None
     dkim_selectors_checked: list[str] | None = None
+    dnssec_summary: dict[str, Any] | None = None
+    caa_summary: dict[str, Any] | None = None
+    mx_summary: dict[str, Any] | None = None
     if args.capture_file is not None:
         mode = "capture"
         try:
@@ -203,14 +209,28 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 selectors=dkim_selectors,
                 ingested_at=ingested_at,
             )
+            dnssec_result = evaluate_dnssec(domain, resolver, ingested_at=ingested_at)
+            caa_result = evaluate_caa(domain, resolver, ingested_at=ingested_at)
+            mx_result = evaluate_mx(
+                domain,
+                resolver,
+                spf_result=spf_result,
+                ingested_at=ingested_at,
+            )
             findings.extend(spf_result.findings)
             findings.extend(dmarc_result.findings)
             findings.extend(dkim_result.findings)
+            findings.extend(dnssec_result.findings)
+            findings.extend(caa_result.findings)
+            findings.extend(mx_result.findings)
             spf_summary = spf_result.to_dict()
             dmarc_summary = dmarc_result.to_dict()
             psl_version = dmarc_result.psl_version
             dkim_summary = dkim_result.to_dict()
             dkim_selectors_checked = list(dkim_result.selectors_checked)
+            dnssec_summary = dnssec_result.to_dict()
+            caa_summary = caa_result.to_dict()
+            mx_summary = mx_result.to_dict()
         except (CaptureError, ResolverError, SelectorError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_ERROR
@@ -230,14 +250,30 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 selectors=dkim_selectors,
                 ingested_at=ingested_at,
             )
+            dnssec_result = evaluate_dnssec(
+                domain, cached_resolver, ingested_at=ingested_at
+            )
+            caa_result = evaluate_caa(domain, cached_resolver, ingested_at=ingested_at)
+            mx_result = evaluate_mx(
+                domain,
+                cached_resolver,
+                spf_result=spf_result,
+                ingested_at=ingested_at,
+            )
             findings.extend(spf_result.findings)
             findings.extend(dmarc_result.findings)
             findings.extend(dkim_result.findings)
+            findings.extend(dnssec_result.findings)
+            findings.extend(caa_result.findings)
+            findings.extend(mx_result.findings)
             spf_summary = spf_result.to_dict()
             dmarc_summary = dmarc_result.to_dict()
             psl_version = dmarc_result.psl_version
             dkim_summary = dkim_result.to_dict()
             dkim_selectors_checked = list(dkim_result.selectors_checked)
+            dnssec_summary = dnssec_result.to_dict()
+            caa_summary = caa_result.to_dict()
+            mx_summary = mx_result.to_dict()
         except (
             LiveQueryRefusedError,
             ResolverError,
@@ -271,6 +307,12 @@ def _cmd_check(args: argparse.Namespace) -> int:
         extensions["ext_dns_dkim"] = dkim_summary
     if dkim_selectors_checked is not None:
         extensions["ext_dns_dkim_selectors_checked"] = dkim_selectors_checked
+    if dnssec_summary is not None:
+        extensions["ext_dns_dnssec"] = dnssec_summary
+    if caa_summary is not None:
+        extensions["ext_dns_caa"] = caa_summary
+    if mx_summary is not None:
+        extensions["ext_dns_mx"] = mx_summary
 
     envelope = build_envelope(findings=findings, extensions=extensions)
     schema_errors = validate_envelope(envelope)

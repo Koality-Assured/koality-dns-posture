@@ -32,7 +32,7 @@
       "rdtype": "RRSIG",
       "rcode": "NOERROR",
       "records": [
-        "a 13 2 300 20270101000000 20261201000000 2371 EXAMPLE.COM. AQIDBA=="
+        "a 13 2 300 20270101000000 20261201000000 11799 EXAMPLE.COM. aarItwYj2yJyA8fmWeqKF1qd7NJf4kAi 1k8FibmGEYlRXw9bPmAkJ6YJdVvaN9h8 5kt3Gj9C5drhWyivxV8VFQ=="
       ]
     },
     {
@@ -40,7 +40,7 @@
       "rdtype": "NSEC3",
       "rcode": "NOERROR",
       "records": [
-        "1 0 10 AABBCCDD 2V9NS5IJG1G83G6R2P0M0E3K0Q6O2F3J RRSIG A"
+        "1 0 0 - 2V9NS5IJG1G83G6R2P0M0E3K0Q6O2F3J RRSIG A"
       ]
     },
     {
@@ -71,7 +71,7 @@
       "rdtype": "DS",
       "rcode": "NOERROR",
       "records": [
-        "2371 13 2 1F987CC6583E92DF0890718C42F25DBDE21A91C3298271F72B1BE5A3017D8941"
+        "11799 13 2 3E44945CF26F52FAC51CFEF25579831A936D2D7CF158B6E19CCCEA4FBF606208"
       ]
     },
     {
@@ -79,7 +79,7 @@
       "rdtype": "DNSKEY",
       "rcode": "NOERROR",
       "records": [
-        "257 3 13 mdsswUyr3DPW132mOi8V9xESWE8jTo0dxCjjnopKl+GqJxpVXckHAeF+KkxLbxILfDLUT0rAK9iUzy1L53eKGQ=="
+        "257 3 13 9KfFVqBO1DklS0joh/Lb9p9SRT/r6uwJ 0CCiy25I5BPXF/T2Dn78eBqpHAsGppt4 z0HmGsOqe6JnGjhFutao3A=="
       ]
     },
     {

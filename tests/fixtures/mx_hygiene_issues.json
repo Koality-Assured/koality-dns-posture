@@ -1,0 +1,34 @@
+{
+  "schema_version": "1",
+  "domain": "mxbad.example",
+  "notes": "Synthetic MX hygiene fixture: duplicate target, self-pointing, CNAME target, and loop.",
+  "responses": [
+    {
+      "name": "mxbad.example",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "10 mail.mxbad.example.",
+        "20 mail.mxbad.example.",
+        "30 alias.mxbad.example.",
+        "40 mxbad.example."
+      ]
+    },
+    {
+      "name": "mail.mxbad.example",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "10 mxbad.example."
+      ]
+    },
+    {
+      "name": "alias.mxbad.example",
+      "rdtype": "CNAME",
+      "rcode": "NOERROR",
+      "records": [
+        "real.mxbad.example."
+      ]
+    }
+  ]
+}

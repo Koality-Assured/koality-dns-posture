@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "brokenchain.example",
+  "notes": "Synthetic DS-present zone missing DNSKEY and RRSIG records.",
+  "responses": [
+    {
+      "name": "brokenchain.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "1416 13 2 4c71d062a2a3b0fca86611deb1d43db185a84149325cacf027be443cc42e2d2e"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1",
+  "domain": "weak.example",
+  "notes": "Synthetic RSASHA1 + SHA-1 DS fixture per RFC 8301 / RFC 8624 (ephemeral throwaway test key).",
+  "responses": [
+    {
+      "name": "weak.example",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": [
+        "192.0.2.20"
+      ]
+    },
+    {
+      "name": "weak.example",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 5 AwEAAbdhcJrg6RM88+VL8NOUwzOw5Ha/ vihRBOz7VyRtXhZ0seDIvtI0z3kZxTwb J4ySLSayXYTgHOS9c831tqNFGMsaTTkb sikvfC9WvoXdL++OJ6Jd81ZBUyWe8Sf4 BnRmHy6YjsivUO8aJa8CuVWTmtWKDWHF DGZRiMZdDQ73KXptQdMLEScKH8LnBDEM 3bSgDMtVxiFt6yH9meWGzJyUJ8z23eUI B40K/KXBpOk6Pdbcc3l0ADn9yMwPNM8Z dAELxEjXtedrXpPUhQRDcN7FOfFCt7+t VSndWWkEEbyYj371OqOD9Th5FMvwKUnz hcirJ17DddV3QONkFesZ0q30nvk="
+      ]
+    },
+    {
+      "name": "weak.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "29762 5 1 8cf047bc6c8b8c0129bf3bbc0c4d69f564f23223"
+      ]
+    },
+    {
+      "name": "weak.example",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 5 2 300 20270101000000 20261201000000 29762 weak.example. KPtnSaJqD9rFdPt3xzzYjrCTvDYmVwT+ 6jLCgqIqi8EvvTXwut3s+m/EK11tzOTH FMQNbqwwYSm3Z+qiNBhD3TYopO3093V8 8rTECMmMc4Mu2TNebZqKMYfFjy+FnPnI XyTv+JfR3bu7n9Kk+ggr6nAIbBNLOoK2 JgEVVOG7i7Bx5lSD+S1yT1iNQyjTzX7G 00n8OrgpQGd4DCAArv+oyOlAy/ZwjxaB STVV3NQ5r64Criwl010UvYOzHFHDuenU x2q0/Ua50Sq7S/EQzQI/KWZVq2RZcNE9 7EaO0Z6/nr1cXNxk+M8rTyi4yr2kJ17o u6eeVAErXnDMsP35XZCSpQ=="
+      ]
+    }
+  ]
+}
