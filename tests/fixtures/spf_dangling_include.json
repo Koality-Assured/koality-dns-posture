@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "domain": "dangling.example",
+  "notes": "Synthetic RFC 7208 §5.2 dangling include permerror fixture (NXDOMAIN target).",
+  "responses": [
+    {
+      "name": "dangling.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 include:missing.dangling.example -all\""
+      ]
+    },
+    {
+      "name": "missing.dangling.example",
+      "rdtype": "TXT",
+      "rcode": "NXDOMAIN",
+      "records": []
+    }
+  ]
+}

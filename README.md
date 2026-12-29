@@ -20,20 +20,21 @@
 
 ---
 
-## Status: Slice 0 (Foundation)
+## Status: Slices 0 & 1 (Foundation + SPF Validator)
 
-This repository currently implements **Slice 0 (Foundation)** of `koality-dns-posture`:
+This repository currently implements **Slice 0 (Foundation)** and **Slice 1 (SPF Validator — RFC 7208)** of `koality-dns-posture`:
 
 - **Resolver abstraction** (`src/dns_posture/resolver.py`) with two backends:
   - `CaptureResolver`: offline replay backed by normalized JSON captures (TTLs stripped, RRsets deduplicated and sorted, RCODE preserved).
   - `LiveResolver`: `dnspython` live query backend strictly gated behind `--allow-live`. Refuses instantiation and queries unless explicitly enabled.
 - **Typed `dnspython` record parsers** (`src/dns_posture/records.py`) for all 11 record types: `TXT`, `MX`, `A`, `AAAA`, `CAA`, `DS`, `DNSKEY`, `RRSIG`, `NSEC`, `NSEC3`, and `TLSA`.
 - **Strict RFC 8259 JSON capture loader** (`src/dns_posture/capture.py`): rejects non-standard constants (`NaN`, `Infinity`, `-Infinity`), rejects duplicate keys at any nesting depth, enforces a `MAX_JSON_DEPTH` pre-scan (64), catches `RecursionError`, and rejects invalid domain labels and unknown RCODEs.
+- **RFC 7208 SPF validator** (`src/dns_posture/spf.py`): TXT-only `v=spf1` record selection (case-insensitive, SP/EOS-terminated), multi-string TXT concatenation (§3.3), multiple-record `permerror` (`dns-spf-multiple-records`), full mechanism/modifier ABNF parsing (§4.6/§5/§6), static macro syntax validation (§7) with safe `%{d}` expansion and explicit findings for unresolvable message-context macros (`%{l}`, `%{s}`, `%{i}`, etc.), recursive 10-lookup limit counting (§4.6.4), 10-MX/10-PTR sub-limits (where evidence is available), void-lookup warning (> 2), include/redirect cycle detection, dangling include/redirect detection, permissive `+all`/`?all` checks, and deprecated `ptr` observation (§5.5).
 - **Canonical findings envelope v0 emitter & validator** (`src/dns_posture/envelope.py`) validating against the vendored schema [`schemas/findings-envelope-v0.schema.json`](schemas/findings-envelope-v0.schema.json) (`Koality-Assured/koality-findings-normalizer@fb3e585`), setting `location.path` to the normalized domain (no fake `start_line`), scoping additive fields under `ext_dns_*`, and computing deterministic SHA-256 `finding_id` / `evidence_hash` values with epoch sentinel timestamp defaults (`1970-01-01T00:00:00Z`).
 - **`dpc` CLI** (`src/dns_posture/cli.py`): emits UTF-8 LF output directly through binary stdout (`sys.stdout.buffer`) with stable exit codes (`0`, `1`, `2`).
 - **No LLM calls and no network calls in default mode.**
 
-The DNS check families (Slices 1–4), standalone capture/replay CLI pair (Slice 5), and versioned policy packs / published image (Slice 6) are **not implemented yet** — see [Roadmap](#roadmap) below.
+The remaining check families (Slices 2–4), standalone capture/replay CLI pair (Slice 5), and versioned policy packs / published image (Slice 6) are **not implemented yet** — see [Roadmap](#roadmap) below.
 
 ## Install
 
@@ -51,8 +52,11 @@ python -m pip install -e ".[dev]"
 # Default offline no-op foundation check (zero network calls)
 dpc check example.com --json
 
-# Replay an offline DNS capture file deterministically
+# Replay an offline DNS capture file deterministically (validates SPF per RFC 7208)
 dpc check example.com --capture tests/fixtures/example_com_capture.json --json
+
+# Demonstrate SPF >10 DNS lookup limit finding (exits 1 with envelope v0 findings)
+dpc check lookups.example --capture tests/fixtures/spf_too_many_lookups.json --json
 
 # Write deterministic UTF-8 LF output to a file with explicit ingestion timestamp
 dpc check example.com --capture tests/fixtures/example_com_capture.json --json --out envelope.json --ingested-at 2026-12-28T12:00:00Z
@@ -76,7 +80,7 @@ dpc check example.com --allow-live --json
 Canonical schema vendored at [`schemas/findings-envelope-v0.schema.json`](schemas/findings-envelope-v0.schema.json) from `Koality-Assured/koality-findings-normalizer@fb3e585` (Draft 2020-12).
 
 - `location.path` is the normalized lowercase domain without trailing dot (no synthetic `start_line`).
-- Additive tool fields use the reserved `ext_dns_*` namespace (`ext_dns_domain`, `ext_dns_mode`, `ext_dns_ingested_at`, `ext_dns_queried_types`, `ext_dns_responses`, `ext_dns_schema_provenance`) and are excluded from `finding_id` hashing.
+- Additive tool fields use the reserved `ext_dns_*` namespace (`ext_dns_domain`, `ext_dns_mode`, `ext_dns_ingested_at`, `ext_dns_queried_types`, `ext_dns_responses`, `ext_dns_schema_provenance`, plus `ext_dns_spf` when SPF runs) and are excluded from `finding_id` hashing.
 - `timestamps.ingested_at` defaults to `1970-01-01T00:00:00Z` unless `--ingested-at` is provided.
 
 ## Capture Format (`schema_version: "1"`)
@@ -111,7 +115,7 @@ pytest tests
 | Slice | Scope | Status |
 | --- | --- | --- |
 | Slice 0 | Resolver abstraction (`CaptureResolver` + gated `LiveResolver`), 11 `dnspython` record parsers, strict RFC 8259 capture loader, envelope v0 emitter, `dpc check` CLI | **Implemented** |
-| Slice 1 | SPF validator (RFC 7208 record selection, ABNF syntax, macro validation, 10-lookup limit) | Planned |
+| Slice 1 | SPF validator (RFC 7208 record selection, ABNF syntax, macro validation, 10-lookup limit) | **Implemented** |
 | Slice 2 | DMARC / DKIM evaluator (RFC 9989 policy grading, pinned PSL snapshot, selector discovery) | Planned |
 | Slice 3 | DNSSEC chain checks (RFC 4033–4035 / 5155), CAA (RFC 8659), MX hygiene (RFC 7505) | Planned |
 | Slice 4 | Zone-data ingestion (BIND zone files, AXFR artifacts, CT-log snapshots) | Planned |

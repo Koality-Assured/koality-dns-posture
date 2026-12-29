@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "ptr.example",
+  "notes": "Synthetic RFC 7208 §5.5 deprecated ptr mechanism fixture.",
+  "responses": [
+    {
+      "name": "ptr.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ptr:ptr.example -all\""
+      ]
+    }
+  ]
+}

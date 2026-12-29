@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "domain": "macro.example",
+  "notes": "Synthetic RFC 7208 §7 macro fixture covering valid domain macro expansion, invalid macro syntax, and message-context macros.",
+  "responses": [
+    {
+      "name": "macro.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 include:_spf.%{d} exists:%{ir}.%{l1r+-}._spf.%{d} exists:%{s}._spf.%{d} exists:bad%{z}.%{d0}.%{c}.macro.example -all\""
+      ]
+    },
+    {
+      "name": "_spf.macro.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.0/24 -all\""
+      ]
+    }
+  ]
+}
