@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "domain": "nullbad.example",
+  "notes": "RFC 7505 section 3 violation: null MX combined with non-null MX record.",
+  "responses": [
+    {
+      "name": "nullbad.example",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "0 .",
+        "10 mail.nullbad.example."
+      ]
+    }
+  ]
+}

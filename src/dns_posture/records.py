@@ -32,6 +32,9 @@ SUPPORTED_RECORD_TYPES: tuple[str, ...] = (
     "TLSA",
 )
 SUPPORTED_RECORD_TYPE_SET: frozenset[str] = frozenset(SUPPORTED_RECORD_TYPES)
+EXTRA_RECORD_TYPES: tuple[str, ...] = ("CNAME",)
+PARSABLE_RECORD_TYPES: tuple[str, ...] = SUPPORTED_RECORD_TYPES + EXTRA_RECORD_TYPES
+PARSABLE_RECORD_TYPE_SET: frozenset[str] = frozenset(PARSABLE_RECORD_TYPES)
 
 
 class RecordParseError(ValueError):
@@ -309,6 +312,22 @@ class TlsaRecord:
         }
 
 
+@dataclass(frozen=True)
+class CnameRecord:
+    """Parsed CNAME record (RFC 1035)."""
+
+    target: str
+    rdata: str
+    rdtype: str = "CNAME"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rdata": self.rdata,
+            "rdtype": self.rdtype,
+            "target": self.target,
+        }
+
+
 ParsedRecord = (
     TxtRecord
     | MxRecord
@@ -321,6 +340,7 @@ ParsedRecord = (
     | NsecRecord
     | Nsec3Record
     | TlsaRecord
+    | CnameRecord
 )
 
 
@@ -331,9 +351,9 @@ def normalize_rdtype(rdtype: str) -> str:
             f"Record type must be a string, got {type(rdtype).__name__}"
         )
     normalized = rdtype.strip().upper()
-    if normalized not in SUPPORTED_RECORD_TYPE_SET:
+    if normalized not in PARSABLE_RECORD_TYPE_SET:
         raise RecordParseError(
-            f"Unsupported record type {rdtype!r}; expected one of {', '.join(SUPPORTED_RECORD_TYPES)}"
+            f"Unsupported record type {rdtype!r}; expected one of {', '.join(PARSABLE_RECORD_TYPES)}"
         )
     return normalized
 
@@ -460,6 +480,14 @@ def parse_rdata_object(rdtype: str, rd: dns.rdata.Rdata) -> ParsedRecord:
             mtype=int(rd.mtype),
             cert=cert,
             rdata=f"{int(rd.usage)} {int(rd.selector)} {int(rd.mtype)} {cert}",
+        )
+
+    if norm_type == "CNAME":
+        target = _canonical_domain_no_dot(rd.target)
+        target_wire = "." if target == "." else f"{target}."
+        return CnameRecord(
+            target=target,
+            rdata=target_wire,
         )
 
     raise RecordParseError(f"Unsupported record type {rdtype!r}")

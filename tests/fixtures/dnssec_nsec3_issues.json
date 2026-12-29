@@ -1,0 +1,47 @@
+{
+  "schema_version": "1",
+  "domain": "nsec3.example",
+  "notes": "Synthetic signed zone with NSEC3 opt-out flag, iterations=200, and non-empty salt per RFC 5155/9276.",
+  "responses": [
+    {
+      "name": "nsec3.example",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": [
+        "192.0.2.40"
+      ]
+    },
+    {
+      "name": "nsec3.example",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 AvKHXl1QehjisvGTnyZAL14VnfN/+wpZ XuUL4ND4kDPE/dih64Ye7cGa1dPh9YFP 1oWCPGB5oSqha6UOMK1n8g=="
+      ]
+    },
+    {
+      "name": "nsec3.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "18427 13 2 e73a1c3b4ec05711cf7f27bdc41ffd372121f94c19d19f7140a9525eb484922b"
+      ]
+    },
+    {
+      "name": "nsec3.example",
+      "rdtype": "NSEC3",
+      "rcode": "NOERROR",
+      "records": [
+        "1 1 200 deadbeef 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A RRSIG"
+      ]
+    },
+    {
+      "name": "nsec3.example",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 13 2 300 20270101000000 20261201000000 18427 nsec3.example. Pr29S4UGiyh/r6IWQXPscO9nxGL5OW2G Q/Q7Gd5rJWSHJhPEb+VE40zOXtm6xRsa +tho0CJKcWrcfeaGylKHSg=="
+      ]
+    }
+  ]
+}

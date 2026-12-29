@@ -58,6 +58,38 @@
       "records": [
         "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
       ]
+    },
+    {
+      "name": "valid-soft.example",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "0 issue \"letsencrypt.org\""
+      ]
+    },
+    {
+      "name": "valid-soft.example",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 g7P6xqzLGaCfDkvZiISBUrkQxTyQxJKA Y+bsVLb2zfbLrBG5S2sWzp3Oe7uDWiVi bcTe+DH2n6tY7v/Wn1Hn2w=="
+      ]
+    },
+    {
+      "name": "valid-soft.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "46246 13 2 0f4cac7cb7ac6fde893278c1c134a34b450ddc0aeea72a4379c4b4da5e589942"
+      ]
+    },
+    {
+      "name": "valid-soft.example",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 13 2 300 20270101000000 20261201000000 46246 valid-soft.example. IAj7z+6bDLhjEQRBwgvnx7CBRvAmVUIR wlTe02YaNf8JICpxCo0PT36oxz/V/sN8 bZs4GII1f/W1GXPcbEttbA=="
+      ]
     }
   ]
 }

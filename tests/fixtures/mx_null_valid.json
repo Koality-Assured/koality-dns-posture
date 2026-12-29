@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "domain": "nullmx.example",
+  "notes": "RFC 7505 valid null MX with pure reject SPF.",
+  "responses": [
+    {
+      "name": "nullmx.example",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "0 ."
+      ]
+    },
+    {
+      "name": "nullmx.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 -all\""
+      ]
+    }
+  ]
+}

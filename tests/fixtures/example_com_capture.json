@@ -42,7 +42,7 @@
       "rdtype": "DNSKEY",
       "rcode": "NOERROR",
       "records": [
-        "257 3 13 mdsswUyr3DPW132mOi8V9xESWE8jTo0dxCjjnopKl+GqJxpVXckHAeF+KkxLbxILfDLUT0rAK9iUzy1L53eKGQ=="
+        "257 3 13 9KfFVqBO1DklS0joh/Lb9p9SRT/r6uwJ 0CCiy25I5BPXF/T2Dn78eBqpHAsGppt4 z0HmGsOqe6JnGjhFutao3A=="
       ]
     },
     {
@@ -50,7 +50,7 @@
       "rdtype": "DS",
       "rcode": "NOERROR",
       "records": [
-        "2371 13 2 1f987cc6583e92df0890718c42f25dbde21a91c3298271f72b1be5a3017d8941"
+        "11799 13 2 3e44945cf26f52fac51cfef25579831a936d2d7cf158b6e19cccea4fbf606208"
       ]
     },
     {
@@ -75,7 +75,7 @@
       "rdtype": "NSEC3",
       "rcode": "NOERROR",
       "records": [
-        "1 0 10 aabbccdd 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A RRSIG"
+        "1 0 0 - 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A RRSIG"
       ]
     },
     {
@@ -83,7 +83,7 @@
       "rdtype": "RRSIG",
       "rcode": "NOERROR",
       "records": [
-        "A 13 2 300 20270101000000 20261201000000 2371 example.com. AQIDBA=="
+        "A 13 2 300 20270101000000 20261201000000 11799 example.com. aarItwYj2yJyA8fmWeqKF1qd7NJf4kAi 1k8FibmGEYlRXw9bPmAkJ6YJdVvaN9h8 5kt3Gj9C5drhWyivxV8VFQ=="
       ]
     },
     {

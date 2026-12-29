@@ -1,0 +1,17 @@
+{
+  "schema_version": "1",
+  "domain": "crit.example",
+  "notes": "RFC 8659 section 4.1 unknown critical property tag blocking issuance, plus reserved flag bit.",
+  "responses": [
+    {
+      "name": "crit.example",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "0 issue \"letsencrypt.org\"",
+        "128 futuretag \"some-policy\"",
+        "1 issuewild \"ca.example.net\""
+      ]
+    }
+  ]
+}

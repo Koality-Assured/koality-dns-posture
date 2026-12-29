@@ -1,0 +1,39 @@
+{
+  "schema_version": "1",
+  "domain": "badsig.example",
+  "notes": "Synthetic ECDSAP256SHA256 zone with tampered RRSIG signature bytes.",
+  "responses": [
+    {
+      "name": "badsig.example",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": [
+        "192.0.2.30"
+      ]
+    },
+    {
+      "name": "badsig.example",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 h2tCpGLGGCaixTwJT2CNUrTZWy3lWTJL H/VkUcw1mxFbgxf09TyAoa9ZXNSvrt6C BSkZ0xzePlVDHuWbFmCwwg=="
+      ]
+    },
+    {
+      "name": "badsig.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "1416 13 2 4c71d062a2a3b0fca86611deb1d43db185a84149325cacf027be443cc42e2d2e"
+      ]
+    },
+    {
+      "name": "badsig.example",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 13 2 300 1798761600 1796083200 1416 badsig.example. 7wneZTZUz2a3JZjWE7defzaai9rwWaD+mPIElwGU4JRawcDHTPzghfeNfQGiDZhzug6HuKNWjYlr7Jc+DpiSzg=="
+      ]
+    }
+  ]
+}

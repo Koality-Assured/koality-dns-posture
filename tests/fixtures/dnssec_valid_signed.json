@@ -1,0 +1,48 @@
+{
+  "schema_version": "1",
+  "domain": "signed.example",
+  "notes": "Synthetic RFC 4034/6605/9276 valid ECDSAP256SHA256 signed zone (ephemeral throwaway test key).",
+  "responses": [
+    {
+      "name": "signed.example",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": [
+        "192.0.2.1",
+        "198.51.100.10"
+      ]
+    },
+    {
+      "name": "signed.example",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 wOHwDHrotheu0b+GgwLBrubbV00ENHxe MN6Kyd10PZWYQFSmyED+s+/CWYfqPjw3 MZC0HKXW7AWyda6f4238zw=="
+      ]
+    },
+    {
+      "name": "signed.example",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "2797 13 2 194ecfe725b6a20eefdb6e017e1aee91a5b4ef0ba821fb81b5006105dc7a8be4"
+      ]
+    },
+    {
+      "name": "signed.example",
+      "rdtype": "NSEC3",
+      "rcode": "NOERROR",
+      "records": [
+        "1 0 0 - 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A RRSIG"
+      ]
+    },
+    {
+      "name": "signed.example",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 13 2 300 20270101000000 20261201000000 2797 signed.example. dpBxuu/cID4a4zLL+mXvjP6MxF6gNTP7 Thev7adDZ/Um636HTrP2NrVlQTxeuLvS Opr22QNsTkhoU9eveoVdAg=="
+      ]
+    }
+  ]
+}

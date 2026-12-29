@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "domain": "caa.example",
+  "notes": "RFC 8659 section 4.3 Example 1: issue=';' denies non-wildcard, issuewild='ca1.example.net' permits wildcard.",
+  "responses": [
+    {
+      "name": "caa.example",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "0 issue \";\"",
+        "0 issuewild \"ca1.example.net\""
+      ]
+    }
+  ]
+}
