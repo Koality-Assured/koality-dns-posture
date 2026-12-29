@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "monitor.example",
+  "notes": "RFC 9989 Appendix B.2.1-inspired monitoring mode DMARC record.",
+  "responses": [
+    {
+      "name": "_dmarc.monitor.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=none; rua=mailto:dmarc-feedback@monitor.example\""
+      ]
+    }
+  ]
+}

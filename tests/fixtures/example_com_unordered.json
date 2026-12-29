@@ -9,8 +9,14 @@
       "rcode": "noerror",
       "ttl": 9999,
       "records": [
-        { "rdata": "\"example-verification=synthetic-token\"", "ttl": 12 },
-        { "rdata": "\"v=spf1 -all\"", "ttl": 86400 }
+        {
+          "rdata": "\"example-verification=synthetic-token\"",
+          "ttl": 12
+        },
+        {
+          "rdata": "\"v=spf1 -all\"",
+          "ttl": 86400
+        }
       ]
     },
     {
@@ -50,8 +56,14 @@
       "rdtype": "MX",
       "rcode": "NOERROR",
       "records": [
-        { "rdata": "20 MAIL2.EXAMPLE.COM.", "ttl": 1 },
-        { "rdata": "10 mail1.example.com.", "ttl": 7200 }
+        {
+          "rdata": "20 MAIL2.EXAMPLE.COM.",
+          "ttl": 1
+        },
+        {
+          "rdata": "10 mail1.example.com.",
+          "ttl": 7200
+        }
       ]
     },
     {
@@ -94,9 +106,36 @@
       "rcode": "NOERROR",
       "ttl": 10,
       "records": [
-        { "rdata": "198.51.100.10", "ttl": 555 },
-        { "rdata": "192.0.2.1", "ttl": 1200 },
-        { "rdata": "192.0.2.1", "ttl": 45 }
+        {
+          "rdata": "198.51.100.10",
+          "ttl": 555
+        },
+        {
+          "rdata": "192.0.2.1",
+          "ttl": 1200
+        },
+        {
+          "rdata": "192.0.2.1",
+          "ttl": 45
+        }
+      ]
+    },
+    {
+      "name": "SELECTOR1._DOMAINKEY.EXAMPLE.COM.",
+      "rdtype": "txt",
+      "rcode": "noerror",
+      "ttl": 4321,
+      "records": [
+        "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
+      ]
+    },
+    {
+      "name": "_DMARC.EXAMPLE.COM.",
+      "rdtype": "txt",
+      "rcode": "noerror",
+      "ttl": 77,
+      "records": [
+        "\"v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com\""
       ]
     }
   ]

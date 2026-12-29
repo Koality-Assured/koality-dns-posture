@@ -15,19 +15,25 @@
       "name": "valid-soft.example",
       "rdtype": "A",
       "rcode": "NOERROR",
-      "records": ["192.0.2.1"]
+      "records": [
+        "192.0.2.1"
+      ]
     },
     {
       "name": "valid-soft.example",
       "rdtype": "AAAA",
       "rcode": "NOERROR",
-      "records": ["2001:db8::1"]
+      "records": [
+        "2001:db8::1"
+      ]
     },
     {
       "name": "valid-soft.example",
       "rdtype": "MX",
       "rcode": "NOERROR",
-      "records": ["10 mail.valid-soft.example."]
+      "records": [
+        "10 mail.valid-soft.example."
+      ]
     },
     {
       "name": "_spf.valid-soft.example",
@@ -35,6 +41,22 @@
       "rcode": "NOERROR",
       "records": [
         "\"v=spf1 ip4:198.51.100.0/24 ip6:2001:db8:1::/48 ~all\""
+      ]
+    },
+    {
+      "name": "_dmarc.valid-soft.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@valid-soft.example\""
+      ]
+    },
+    {
+      "name": "selector1._domainkey.valid-soft.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
       ]
     }
   ]

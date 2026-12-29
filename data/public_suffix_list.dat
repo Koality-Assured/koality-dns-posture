@@ -1,0 +1,76 @@
+// Pinned minimal Public Suffix List snapshot for deterministic offline DMARC
+// organizational-domain discovery in koality-dns-posture.
+// Version: koality-psl-minimal-2026-12-28
+// Source: Deterministic minimal ICANN subset inspired by https://publicsuffix.org/
+// Note: Release packaging may replace this file with a full pinned PSL snapshot;
+// the SHA-256 digest and version header are recorded in ext_dns_psl_version.
+
+// ===BEGIN ICANN DOMAINS===
+// Generic & RFC 2606 / RFC 6761 TLDs
+app
+ai
+cloud
+co
+com
+dev
+edu
+example
+gov
+int
+invalid
+io
+localhost
+mil
+net
+org
+security
+test
+
+// Country-code TLDs and common second-level registries
+ac.jp
+ac.uk
+au
+br
+ca
+ch
+co.in
+co.jp
+co.nz
+co.uk
+co.za
+com.au
+com.br
+com.sg
+de
+dk
+edu.au
+es
+eu
+fi
+fr
+go.jp
+gov.au
+gov.uk
+in
+it
+jp
+ne.jp
+net.au
+nl
+no
+nz
+or.jp
+org.au
+org.uk
+pl
+se
+sg
+uk
+us
+za
+
+// Wildcard & exception rules (exercises full PSL precedence algorithm)
+*.ck
+!www.ck
+*.bd
+// ===END ICANN DOMAINS===

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "legacy.example",
+  "notes": "RFC 9989 DMARC fixture containing removed legacy tags (pct, rf, ri), t=y testing mode, and an unknown tag.",
+  "responses": [
+    {
+      "name": "_dmarc.legacy.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=quarantine; t=y; pct=25; rf=afrf; ri=86400; xfoo=bar; rua=mailto:dmarc@legacy.example\""
+      ]
+    }
+  ]
+}

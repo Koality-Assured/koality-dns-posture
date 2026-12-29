@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "reject.example",
+  "notes": "Strict RFC 9989 DMARC record with reject apex/subdomain/non-existent policies and strict alignment.",
+  "responses": [
+    {
+      "name": "_dmarc.reject.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@reject.example\""
+      ]
+    }
+  ]
+}

@@ -9,8 +9,14 @@
       "rcode": "NOERROR",
       "ttl": 300,
       "records": [
-        { "rdata": "192.0.2.1", "ttl": 300 },
-        { "rdata": "198.51.100.10", "ttl": 60 }
+        {
+          "rdata": "192.0.2.1",
+          "ttl": 300
+        },
+        {
+          "rdata": "198.51.100.10",
+          "ttl": 60
+        }
       ]
     },
     {
@@ -95,6 +101,22 @@
       "records": [
         "\"v=spf1 -all\"",
         "\"example-verification=synthetic-token\""
+      ]
+    },
+    {
+      "name": "_dmarc.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com\""
+      ]
+    },
+    {
+      "name": "selector1._domainkey.example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB\""
       ]
     }
   ]

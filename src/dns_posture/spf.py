@@ -112,6 +112,7 @@ class _MacroValidationResult:
     has_macro: bool
     ends_with_macro_expand: bool
     tokens: tuple[tuple[str, str], ...]  # ("lit", s) | ("esc", s) | ("macro", body)
+    domain_errors: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -258,43 +259,46 @@ def _validate_domain_spec(value: str) -> _MacroValidationResult:
     """Validate an RFC 7208 §7.1 domain-spec."""
     if not value:
         return _MacroValidationResult(
-            errors=("empty domain-spec",),
+            errors=(),
             message_context_macros=(),
             has_macro=False,
             ends_with_macro_expand=False,
             tokens=(),
+            domain_errors=("empty domain-spec",),
         )
 
     macro_res = _validate_macro_string(value, allow_explanation_letters=False)
-    errors = list(macro_res.errors)
+    macro_errors = macro_res.errors
+    domain_errors: list[str] = []
 
     if not macro_res.ends_with_macro_expand:
         # Must end with "." toplabel [ "." ] per RFC 7208 §7.1.
         trimmed = value[:-1] if value.endswith(".") else value
         dot_idx = trimmed.rfind(".")
         if dot_idx == -1:
-            errors.append(
+            domain_errors.append(
                 f"domain-spec {value!r} must end with '.<toplabel>' or a macro expansion"
             )
         else:
             toplabel = trimmed[dot_idx + 1 :]
             if not _TOPLABEL_RE.match(toplabel):
-                errors.append(
+                domain_errors.append(
                     f"domain-spec {value!r} has invalid top-level label {toplabel!r}"
                 )
 
-    if not macro_res.has_macro and not errors:
+    if not macro_res.has_macro and not macro_errors and not domain_errors:
         try:
             normalize_domain(value)
         except CaptureError as exc:
-            errors.append(f"invalid domain-spec {value!r}: {exc}")
+            domain_errors.append(f"invalid domain-spec {value!r}: {exc}")
 
     return _MacroValidationResult(
-        errors=tuple(errors),
+        errors=macro_errors,
         message_context_macros=macro_res.message_context_macros,
         has_macro=macro_res.has_macro,
         ends_with_macro_expand=macro_res.ends_with_macro_expand,
         tokens=macro_res.tokens,
+        domain_errors=tuple(domain_errors),
     )
 
 
@@ -328,7 +332,7 @@ def _try_resolve_static_domain_spec(
     current_domain: str,
 ) -> str | None:
     """Expand a validated domain-spec if it depends only on literal text and `%{d}`."""
-    if macro_res.errors or macro_res.message_context_macros:
+    if macro_res.errors or macro_res.domain_errors or macro_res.message_context_macros:
         return None
     pieces: list[str] = []
     for kind, content in macro_res.tokens:
@@ -578,11 +582,13 @@ class _SpfValidatorState:
         raw_term: str,
         macro_res: _MacroValidationResult,
     ) -> bool:
-        """Emit syntax or message-context findings for a macro validation result.
+        """Emit syntax or message-context findings for a macro/domain-spec validation result.
 
-        Returns True if syntax error(s) were emitted.
+        Returns True if macro or domain-spec syntax error(s) were emitted.
         """
+        has_err = False
         if macro_res.errors:
+            has_err = True
             for err in macro_res.errors:
                 self.emit(
                     domain=domain,
@@ -592,6 +598,18 @@ class _SpfValidatorState:
                     evidence=f"{raw_term}:{err}",
                     is_permerror=True,
                 )
+        if macro_res.domain_errors:
+            has_err = True
+            for err in macro_res.domain_errors:
+                self.emit(
+                    domain=domain,
+                    rule_id=RULE_SYNTAX_ERROR,
+                    severity="high",
+                    message=f"Invalid SPF domain-spec in {raw_term!r}: {err}.",
+                    evidence=f"{raw_term}:{err}",
+                    is_permerror=True,
+                )
+        if has_err:
             return True
 
         for macro_token in sorted(set(macro_res.message_context_macros)):
@@ -854,24 +872,16 @@ class _SpfValidatorState:
                         )
                         continue
                     domain_spec_res = _validate_domain_spec(mod_value)
-                    has_macro_err = self._emit_macro_findings(
+                    has_err = self._emit_macro_findings(
                         domain=domain,
                         raw_term=raw_term,
                         macro_res=domain_spec_res,
                     )
-                    if domain_spec_res.errors and not has_macro_err:
-                        self.emit(
-                            domain=domain,
-                            rule_id=RULE_SYNTAX_ERROR,
-                            severity="high",
-                            message=(
-                                f"Invalid redirect domain-spec in {raw_term!r}: "
-                                f"{domain_spec_res.errors[0]}."
-                            ),
-                            evidence=raw_term,
-                            is_permerror=True,
-                        )
-                    resolved = _try_resolve_static_domain_spec(domain_spec_res, domain)
+                    resolved = (
+                        None
+                        if has_err
+                        else _try_resolve_static_domain_spec(domain_spec_res, domain)
+                    )
                     redirect_target = (raw_term, mod_value, resolved)
                     parsed_terms.append(
                         SpfTerm(

@@ -16,6 +16,9 @@ from typing import Any
 
 from dns_posture import __version__
 from dns_posture.capture import CaptureError, load_capture_file, normalize_domain
+from dns_posture.dkim import SelectorError, parse_selector_arg
+from dns_posture.dkim import evaluate as evaluate_dkim
+from dns_posture.dmarc import evaluate as evaluate_dmarc
 from dns_posture.envelope import (
     EPOCH_SENTINEL,
     build_envelope,
@@ -133,6 +136,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Write output to file path (defaults to stdout; '-' for stdout).",
     )
     check_parser.add_argument(
+        "--dkim-selectors",
+        dest="dkim_selectors",
+        default=None,
+        help=(
+            "Comma-separated additional DKIM selectors to probe alongside the "
+            "bounded default seed list."
+        ),
+    )
+    check_parser.add_argument(
         "--ingested-at",
         dest="ingested_at",
         default=None,
@@ -159,10 +171,22 @@ def _cmd_check(args: argparse.Namespace) -> int:
             print(f"error: invalid --ingested-at timestamp: {exc}", file=sys.stderr)
             return EXIT_ERROR
 
+    dkim_selectors: tuple[str, ...] | None = None
+    if args.dkim_selectors is not None:
+        try:
+            dkim_selectors = parse_selector_arg(args.dkim_selectors)
+        except SelectorError as exc:
+            print(f"error: invalid --dkim-selectors: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
     mode: str
     results: list[ResolutionResult] = []
     findings: list[dict[str, Any]] = []
     spf_summary: dict[str, Any] | None = None
+    dmarc_summary: dict[str, Any] | None = None
+    psl_version: dict[str, Any] | None = None
+    dkim_summary: dict[str, Any] | None = None
+    dkim_selectors_checked: list[str] | None = None
     if args.capture_file is not None:
         mode = "capture"
         try:
@@ -172,9 +196,22 @@ def _cmd_check(args: argparse.Namespace) -> int:
                 if resolver.has_response(domain, rdtype):
                     results.append(resolver.query(domain, rdtype))
             spf_result = validate_spf(domain, resolver, ingested_at=ingested_at)
+            dmarc_result = evaluate_dmarc(domain, resolver, ingested_at=ingested_at)
+            dkim_result = evaluate_dkim(
+                domain,
+                resolver,
+                selectors=dkim_selectors,
+                ingested_at=ingested_at,
+            )
             findings.extend(spf_result.findings)
+            findings.extend(dmarc_result.findings)
+            findings.extend(dkim_result.findings)
             spf_summary = spf_result.to_dict()
-        except (CaptureError, ResolverError) as exc:
+            dmarc_summary = dmarc_result.to_dict()
+            psl_version = dmarc_result.psl_version
+            dkim_summary = dkim_result.to_dict()
+            dkim_selectors_checked = list(dkim_result.selectors_checked)
+        except (CaptureError, ResolverError, SelectorError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_ERROR
     elif args.allow_live:
@@ -184,9 +221,29 @@ def _cmd_check(args: argparse.Namespace) -> int:
             for rdtype in SUPPORTED_RECORD_TYPES:
                 results.append(cached_resolver.query(domain, rdtype))
             spf_result = validate_spf(domain, cached_resolver, ingested_at=ingested_at)
+            dmarc_result = evaluate_dmarc(
+                domain, cached_resolver, ingested_at=ingested_at
+            )
+            dkim_result = evaluate_dkim(
+                domain,
+                cached_resolver,
+                selectors=dkim_selectors,
+                ingested_at=ingested_at,
+            )
             findings.extend(spf_result.findings)
+            findings.extend(dmarc_result.findings)
+            findings.extend(dkim_result.findings)
             spf_summary = spf_result.to_dict()
-        except (LiveQueryRefusedError, ResolverError, CaptureError) as exc:
+            dmarc_summary = dmarc_result.to_dict()
+            psl_version = dmarc_result.psl_version
+            dkim_summary = dkim_result.to_dict()
+            dkim_selectors_checked = list(dkim_result.selectors_checked)
+        except (
+            LiveQueryRefusedError,
+            ResolverError,
+            CaptureError,
+            SelectorError,
+        ) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_ERROR
     else:
@@ -206,6 +263,14 @@ def _cmd_check(args: argparse.Namespace) -> int:
     }
     if spf_summary is not None:
         extensions["ext_dns_spf"] = spf_summary
+    if dmarc_summary is not None:
+        extensions["ext_dns_dmarc"] = dmarc_summary
+    if psl_version is not None:
+        extensions["ext_dns_psl_version"] = psl_version
+    if dkim_summary is not None:
+        extensions["ext_dns_dkim"] = dkim_summary
+    if dkim_selectors_checked is not None:
+        extensions["ext_dns_dkim_selectors_checked"] = dkim_selectors_checked
 
     envelope = build_envelope(findings=findings, extensions=extensions)
     schema_errors = validate_envelope(envelope)
