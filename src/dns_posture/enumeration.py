@@ -230,6 +230,18 @@ def assemble_candidates(
                 max_candidates=max_candidates,
             )
 
+    normalized_caller: set[str] = set()
+    for raw_label in caller_labels:
+        normalized_caller.add(normalize_candidate_label(raw_label))
+    if len(normalized_caller) > MAX_CALLER_LABELS:
+        raise EnumerationError(
+            f"Caller label count ({len(normalized_caller)}) exceeds maximum ({MAX_CALLER_LABELS})"
+        )
+    if normalized_caller and resolved_base is None:
+        raise EnumerationError(
+            "Cannot expand caller_labels without a base domain or zone origin"
+        )
+
     pinned_used: list[str] = []
     caller_used: list[str] = []
     if resolved_base is not None:
@@ -247,13 +259,6 @@ def assemble_candidates(
                         max_candidates=max_candidates,
                     )
 
-        normalized_caller: set[str] = set()
-        for raw_label in caller_labels:
-            normalized_caller.add(normalize_candidate_label(raw_label))
-        if len(normalized_caller) > MAX_CALLER_LABELS:
-            raise EnumerationError(
-                f"Caller label count ({len(normalized_caller)}) exceeds maximum ({MAX_CALLER_LABELS})"
-            )
         for label in sorted(normalized_caller):
             candidate = f"{label}.{resolved_base}"
             if len(candidate) > 253:

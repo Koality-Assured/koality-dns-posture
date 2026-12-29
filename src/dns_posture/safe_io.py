@@ -40,6 +40,9 @@ _DOS_DEVICE_NAMES = frozenset(
         "PRN",
         "AUX",
         "NUL",
+        "CONIN$",
+        "CONOUT$",
+        "CLOCK$",
         "COM1",
         "COM2",
         "COM3",
@@ -106,11 +109,11 @@ def _is_symlink_or_reparse(st: os.stat_result) -> bool:
 
 def _is_dos_device_name(component: str) -> bool:
     # DOS device names match case-insensitively with optional trailing dots/spaces
-    # and optional extension (e.g. "NUL", "nul.txt", "COM1.zone", "CON ").
+    # and optional extension (e.g. "NUL", "nul.txt", "aux .zone", "CON ", "CONIN$").
     stripped = component.rstrip(" .")
     if not stripped:
         return False
-    base = stripped.split(".", 1)[0].upper()
+    base = stripped.split(".", 1)[0].rstrip(" ").upper()
     return base in _DOS_DEVICE_NAMES
 
 
@@ -237,6 +240,17 @@ def validate_safe_path(
         if raw.endswith(("/", "\\")) or collapsed in ("", "."):
             raise SafeIOError(f"{label} does not refer to a regular file: {raw!r}")
 
+    if os.name == "nt":
+        for _check_str in (raw, collapsed):
+            _, _segs = _split_components(_check_str)
+            for _seg in _segs:
+                if _seg in (".", ".."):
+                    continue
+                if _seg.endswith((" ", ".")):
+                    raise SafeIOError(
+                        f"{label} component must not end with space or dot on Windows: {_seg!r}"
+                    )
+
     _check_dos_devices(raw, label)
     _check_dos_devices(collapsed, label)
 
@@ -344,6 +358,20 @@ def safe_read_utf8_text(
     return text
 
 
+def _normalize_collision_path(path_str: str) -> str:
+    real = os.path.realpath(path_str)
+    root, segs = _split_components(real)
+    cleaned_segs = [seg if seg in (".", "..") else seg.rstrip(" .") for seg in segs]
+    joined = (
+        os.path.join(root, *cleaned_segs)
+        if root
+        else os.path.join(*cleaned_segs)
+        if cleaned_segs
+        else real
+    )
+    return os.path.normcase(os.path.normpath(joined))
+
+
 def _check_output_collision(
     target_raw: str,
     target_st: os.stat_result | None,
@@ -351,14 +379,14 @@ def _check_output_collision(
 ) -> None:
     if not forbidden_inputs:
         return
-    target_norm = os.path.normcase(os.path.realpath(target_raw))
+    target_norm = _normalize_collision_path(target_raw)
     for inp in forbidden_inputs:
         if inp is None:
             continue
         inp_str = os.fspath(inp)
         if not inp_str:
             continue
-        inp_norm = os.path.normcase(os.path.realpath(inp_str))
+        inp_norm = _normalize_collision_path(inp_str)
         if target_norm == inp_norm:
             raise SafeIOError(
                 f"Output path {target_raw!r} collides with input path {inp_str!r}"
@@ -406,7 +434,7 @@ def safe_write_bytes(
             )
         if not stat.S_ISREG(target_st.st_mode):
             raise SafeIOError(f"{label} target is not a regular file: {raw!r}")
-        existing_mode = stat.S_IMODE(target_st.st_mode)
+        existing_mode = stat.S_IMODE(target_st.st_mode) & 0o777
 
     _check_output_collision(raw, target_st, forbidden_inputs)
 
@@ -450,7 +478,7 @@ def safe_write_bytes(
             written += n
 
         if existing_mode is not None and hasattr(os, "fchmod"):
-            os.fchmod(fd, existing_mode)
+            os.fchmod(fd, existing_mode & 0o777)
 
         os.fsync(fd)
         os.close(fd)

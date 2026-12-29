@@ -440,7 +440,13 @@ def load_ct_snapshot_text(
                 "RFC 9162 CT snapshot object must contain an 'entries' array"
             )
 
-        raw_ts = parsed.get("snapshot_timestamp") or parsed.get("captured_at")
+        raw_ts_a = parsed.get("snapshot_timestamp")
+        raw_ts_b = parsed.get("captured_at")
+        if raw_ts_a is not None and raw_ts_b is not None:
+            raise CtSnapshotError(
+                "CT snapshot must specify only one of 'snapshot_timestamp' or 'captured_at'"
+            )
+        raw_ts = raw_ts_a if raw_ts_a is not None else raw_ts_b
         snapshot_timestamp: str | None = None
         if raw_ts is not None:
             if not isinstance(raw_ts, str):
@@ -457,6 +463,14 @@ def load_ct_snapshot_text(
         if raw_source is not None:
             if not isinstance(raw_source, str):
                 raise CtSnapshotError("CT snapshot 'source' must be a string")
+            try:
+                reject_unsafe_unicode(
+                    raw_source,
+                    label="CT snapshot 'source'",
+                    allow_newlines_and_tab=False,
+                )
+            except SafeIOError as exc:
+                raise CtSnapshotError(str(exc)) from exc
             source_str = raw_source.strip(" ") or None
 
         raw_domain = parsed.get("domain")

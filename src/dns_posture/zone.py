@@ -412,7 +412,12 @@ def _normalize_owner_name(
             raise ZoneParseError(
                 f"Line {line_no}: wildcard '*' owner used before $ORIGIN is defined"
             )
-        return f"*.{origin}", True
+        fqdn = f"*.{origin}"
+        if len(fqdn) > 253:
+            raise ZoneParseError(
+                f"Line {line_no}: wildcard owner exceeds 253 characters: {fqdn!r}"
+            )
+        return fqdn, True
 
     is_fqdn = raw_owner.endswith(".")
     candidate = raw_owner

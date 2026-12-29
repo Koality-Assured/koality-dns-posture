@@ -450,6 +450,11 @@ class TestSafeIoHardening:
             "con.zone",
             "sub/COM1.txt",
             "sub/lpt9",
+            "CONIN$",
+            "CONOUT$",
+            "CLOCK$",
+            "aux .zone",
+            "con .txt",
             "bad\x00file.zone",
             "bad\u202efile.zone",
             "bad\u200bfile.zone",
@@ -470,6 +475,32 @@ class TestSafeIoHardening:
             )
         with pytest.raises(SafeIOError):
             validate_safe_path("/etc/passwd", check_symlinks=False)
+
+    @pytest.mark.skipif(os.name != "nt", reason="Windows trailing dot/space check")
+    def test_windows_trailing_dot_and_space_components_rejected(
+        self, tmp_path: Path
+    ) -> None:
+        absent = str(tmp_path / "absent.zone")
+        with pytest.raises(SafeIOError, match="space or dot"):
+            safe_write_bytes(absent + ".", b"x", forbidden_inputs=[absent])
+        with pytest.raises(SafeIOError, match="space or dot"):
+            safe_write_bytes(absent + " ", b"x", forbidden_inputs=[absent])
+        with pytest.raises(SafeIOError, match="space or dot"):
+            validate_safe_path("dir./file.zone", check_symlinks=False)
+        with pytest.raises(SafeIOError, match="space or dot"):
+            validate_safe_path("dir /file.zone", check_symlinks=False)
+        assert not (tmp_path / "absent.zone").exists()
+
+    def test_collision_normalization_strips_trailing_dots_and_spaces(
+        self, tmp_path: Path
+    ) -> None:
+        from dns_posture.safe_io import _check_output_collision
+
+        absent = str(tmp_path / "absent.zone")
+        with pytest.raises(SafeIOError, match="collides"):
+            _check_output_collision(absent + ".", None, [absent])
+        with pytest.raises(SafeIOError, match="collides"):
+            _check_output_collision(absent + " ", None, [absent])
 
     def test_rejects_unicode_controls_and_invisible(self) -> None:
         for ch in (
@@ -574,9 +605,42 @@ class TestSafeIoHardening:
         assert out.read_bytes() == b'{"ok":true}\n'
 
         if os.name != "nt":
-            os.chmod(out, 0o640)
+            os.chmod(out, 0o1640)
             safe_write_bytes(out, b'{"ok":2}\n', forbidden_inputs=[inp])
             assert stat.S_IMODE(os.lstat(out).st_mode) == 0o640
+
+    def test_r1_regression_checks_zone_ct_and_enumeration(self) -> None:
+        # Bare wildcard '*' must enforce 253-char FQDN limit against $ORIGIN
+        # 63 + 1 + 63 + 1 + 63 + 1 + 61 = 253 chars
+        origin_253 = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61])
+        assert len(origin_253) == 253
+        with pytest.raises(ZoneParseError, match="253"):
+            parse_zone_text(f"$ORIGIN {origin_253}.\n* IN A 192.0.2.1\n")
+
+        # Falsy CT timestamps and duplicate timestamp fields must fail closed
+        for bad_ts in ('""', "false", "0", "[]"):
+            with pytest.raises(CtSnapshotError):
+                load_ct_snapshot_text(
+                    f'{{"snapshot_timestamp": {bad_ts}, "entries": []}}'
+                )
+            with pytest.raises(CtSnapshotError):
+                load_ct_snapshot_text(f'{{"captured_at": {bad_ts}, "entries": []}}')
+        with pytest.raises(CtSnapshotError, match="only one"):
+            load_ct_snapshot_text(
+                '{"snapshot_timestamp": "2026-12-29T00:00:00Z", '
+                '"captured_at": "2026-12-29T00:00:00Z", "entries": []}'
+            )
+
+        # Unsafe Unicode inside CT 'source' must fail closed
+        for bad_source in ('"ct\\u202elog"', '"ct\\u200blog"', '"ct\\u0000log"'):
+            with pytest.raises(CtSnapshotError):
+                load_ct_snapshot_text(f'{{"source": {bad_source}, "entries": []}}')
+
+        # caller_labels must be validated/rejected even without base_domain
+        with pytest.raises(EnumerationError):
+            assemble_candidates(caller_labels=("bad.label",))
+        with pytest.raises(EnumerationError, match="base domain"):
+            assemble_candidates(caller_labels=("staging",))
 
 
 class TestCliScan:
