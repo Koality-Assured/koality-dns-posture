@@ -1,0 +1,101 @@
+{
+  "schema_version": "1",
+  "domain": "example.com",
+  "notes": "Synthetic RFC 5737 / RFC 3849 capture covering all 11 Slice 0 record types.",
+  "responses": [
+    {
+      "name": "example.com",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "ttl": 300,
+      "records": [
+        { "rdata": "192.0.2.1", "ttl": 300 },
+        { "rdata": "198.51.100.10", "ttl": 60 }
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "AAAA",
+      "rcode": "NOERROR",
+      "records": [
+        "2001:db8::1",
+        "2001:db8::2"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "0 issue \"letsencrypt.org\"",
+        "128 issuewild \";\""
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 mdsswUyr3DPW132mOi8V9xESWE8jTo0dxCjjnopKl+GqJxpVXckHAeF+KkxLbxILfDLUT0rAK9iUzy1L53eKGQ=="
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "2371 13 2 1f987cc6583e92df0890718c42f25dbde21a91c3298271f72b1be5a3017d8941"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        "10 mail1.example.com.",
+        "20 mail2.example.com."
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "NSEC",
+      "rcode": "NOERROR",
+      "records": [
+        "www.example.com. A AAAA MX TXT RRSIG NSEC"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "NSEC3",
+      "rcode": "NOERROR",
+      "records": [
+        "1 0 10 aabbccdd 2v9ns5ijg1g83g6r2p0m0e3k0q6o2f3j A RRSIG"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "A 13 2 300 20270101000000 20261201000000 2371 example.com. AQIDBA=="
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "TLSA",
+      "rcode": "NOERROR",
+      "records": [
+        "3 1 1 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 -all\"",
+        "\"example-verification=synthetic-token\""
+      ]
+    }
+  ]
+}

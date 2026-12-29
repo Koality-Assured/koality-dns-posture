@@ -1,0 +1,18 @@
+{
+  "schema_version": "1",
+  "domain": "example.com",
+  "responses": [
+    {
+      "name": "example.com",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": ["192.0.2.1"]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "MX",
+      "rcode": "NXDOMAIN",
+      "records": []
+    }
+  ]
+}

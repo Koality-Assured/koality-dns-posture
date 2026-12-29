@@ -1,0 +1,226 @@
+"""CLI entrypoint for `dpc` (Koality DNS Posture Checker).
+
+Exit codes:
+  0 — clean (no findings emitted)
+  1 — findings present
+  2 — execution, usage, or input error
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from dns_posture import __version__
+from dns_posture.capture import CaptureError, load_capture_file, normalize_domain
+from dns_posture.envelope import (
+    EPOCH_SENTINEL,
+    build_envelope,
+    normalize_rfc3339_utc,
+    serialize_envelope,
+    validate_envelope,
+)
+from dns_posture.records import SUPPORTED_RECORD_TYPES
+from dns_posture.resolver import (
+    CaptureResolver,
+    LiveQueryRefusedError,
+    LiveResolver,
+    ResolutionResult,
+    ResolverError,
+)
+
+EXIT_CLEAN = 0
+EXIT_FINDINGS = 1
+EXIT_ERROR = 2
+
+
+def _write_stdout_utf8_lf(content: str) -> None:
+    """Write UTF-8 LF bytes directly to stdout buffer to prevent CRLF translation."""
+    payload = content.replace("\r\n", "\n").encode("utf-8")
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is not None:
+        buffer.write(payload)
+        buffer.flush()
+    else:
+        sys.stdout.write(payload.decode("utf-8"))
+
+
+def _write_output(path_arg: str | None, content: str) -> None:
+    """Write deterministic UTF-8 LF output to a file path or stdout."""
+    normalized = content.replace("\r\n", "\n")
+    if path_arg is None or path_arg == "-":
+        _write_stdout_utf8_lf(normalized)
+        return
+    out_path = Path(path_arg)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(normalized.encode("utf-8"))
+
+
+def _format_text_summary(envelope: dict[str, Any]) -> str:
+    domain = envelope["ext_dns_domain"]
+    mode = envelope["ext_dns_mode"]
+    count = len(envelope["findings"])
+    return f"domain={domain} mode={mode} findings={count}\n"
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dpc",
+        description="Deterministic read-only DNS and email-authentication posture checker.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    check_parser = subparsers.add_parser(
+        "check",
+        help="Check DNS posture for a domain (offline no-op by default; no network calls).",
+    )
+    check_parser.add_argument(
+        "domain",
+        help="Target domain name (e.g. example.com).",
+    )
+    source_group = check_parser.add_mutually_exclusive_group()
+    source_group.add_argument(
+        "--capture",
+        dest="capture_file",
+        default=None,
+        help="Path to offline JSON DNS capture file.",
+    )
+    source_group.add_argument(
+        "--allow-live",
+        dest="allow_live",
+        action="store_true",
+        default=False,
+        help="Explicitly allow live read-only DNS queries via dnspython.",
+    )
+    check_parser.add_argument(
+        "--json",
+        dest="as_json",
+        action="store_true",
+        default=False,
+        help="Emit canonical findings envelope v0 JSON.",
+    )
+    check_parser.add_argument(
+        "--out",
+        dest="output_file",
+        default=None,
+        help="Write output to file path (defaults to stdout; '-' for stdout).",
+    )
+    check_parser.add_argument(
+        "--ingested-at",
+        dest="ingested_at",
+        default=None,
+        help=(
+            "Explicit RFC 3339 UTC timestamp for findings.timestamps.ingested_at "
+            "(defaults to 1970-01-01T00:00:00Z)."
+        ),
+    )
+    return parser
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    try:
+        domain = normalize_domain(args.domain)
+    except CaptureError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    ingested_at: str | None = None
+    if args.ingested_at is not None:
+        try:
+            ingested_at = normalize_rfc3339_utc(args.ingested_at)
+        except ValueError as exc:
+            print(f"error: invalid --ingested-at timestamp: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
+    mode: str
+    results: list[ResolutionResult] = []
+    if args.capture_file is not None:
+        mode = "capture"
+        try:
+            capture = load_capture_file(args.capture_file)
+            resolver = CaptureResolver(capture)
+            for rdtype in SUPPORTED_RECORD_TYPES:
+                if resolver.has_response(domain, rdtype):
+                    results.append(resolver.query(domain, rdtype))
+        except (CaptureError, ResolverError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+    elif args.allow_live:
+        mode = "live"
+        try:
+            resolver = LiveResolver(allow_live=True)
+            for rdtype in SUPPORTED_RECORD_TYPES:
+                results.append(resolver.query(domain, rdtype))
+        except (LiveQueryRefusedError, ResolverError, CaptureError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+    else:
+        mode = "offline-noop"
+
+    # Slice 0 foundation emits no-op findings; Slices 1-4 add check families.
+    findings: list[dict[str, Any]] = []
+    sorted_results = sorted(results, key=lambda r: (r.name, r.rdtype))
+    extensions: dict[str, Any] = {
+        "ext_dns_domain": domain,
+        "ext_dns_ingested_at": ingested_at
+        if ingested_at is not None
+        else EPOCH_SENTINEL,
+        "ext_dns_mode": mode,
+        "ext_dns_queried_types": sorted(SUPPORTED_RECORD_TYPES)
+        if mode != "offline-noop"
+        else [],
+        "ext_dns_responses": [result.to_dict() for result in sorted_results],
+    }
+
+    envelope = build_envelope(findings=findings, extensions=extensions)
+    schema_errors = validate_envelope(envelope)
+    if schema_errors:
+        for err in schema_errors:
+            print(f"internal schema error: {err}", file=sys.stderr)
+        return EXIT_ERROR
+
+    try:
+        output_text = (
+            serialize_envelope(envelope)
+            if args.as_json
+            else _format_text_summary(envelope)
+        )
+    except ValueError as exc:
+        print(f"internal serialization error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    try:
+        _write_output(args.output_file, output_text)
+    except OSError as exc:
+        print(f"error: failed to write output: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    return EXIT_FINDINGS if envelope["findings"] else EXIT_CLEAN
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Main CLI dispatcher."""
+    parser = _build_parser()
+    try:
+        args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else EXIT_ERROR
+        return code
+
+    if args.command == "check":
+        return _cmd_check(args)
+
+    print(f"error: unsupported command {args.command!r}", file=sys.stderr)
+    return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

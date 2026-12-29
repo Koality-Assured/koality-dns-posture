@@ -1,0 +1,103 @@
+{
+  "schema_version": "1",
+  "domain": "EXAMPLE.COM.",
+  "notes": "Same synthetic answers as example_com_capture.json, shuffled with different TTLs and mixed case.",
+  "responses": [
+    {
+      "name": "EXAMPLE.COM.",
+      "rdtype": "txt",
+      "rcode": "noerror",
+      "ttl": 9999,
+      "records": [
+        { "rdata": "\"example-verification=synthetic-token\"", "ttl": 12 },
+        { "rdata": "\"v=spf1 -all\"", "ttl": 86400 }
+      ]
+    },
+    {
+      "name": "example.com.",
+      "rdtype": "TLSA",
+      "rcode": "NOERROR",
+      "records": [
+        "3 1 1 0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "RRSIG",
+      "rcode": "NOERROR",
+      "records": [
+        "a 13 2 300 20270101000000 20261201000000 2371 EXAMPLE.COM. AQIDBA=="
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "NSEC3",
+      "rcode": "NOERROR",
+      "records": [
+        "1 0 10 AABBCCDD 2V9NS5IJG1G83G6R2P0M0E3K0Q6O2F3J RRSIG A"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "NSEC",
+      "rcode": "NOERROR",
+      "records": [
+        "WWW.EXAMPLE.COM. TXT A RRSIG NSEC AAAA MX"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": [
+        { "rdata": "20 MAIL2.EXAMPLE.COM.", "ttl": 1 },
+        { "rdata": "10 mail1.example.com.", "ttl": 7200 }
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "DS",
+      "rcode": "NOERROR",
+      "records": [
+        "2371 13 2 1F987CC6583E92DF0890718C42F25DBDE21A91C3298271F72B1BE5A3017D8941"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "DNSKEY",
+      "rcode": "NOERROR",
+      "records": [
+        "257 3 13 mdsswUyr3DPW132mOi8V9xESWE8jTo0dxCjjnopKl+GqJxpVXckHAeF+KkxLbxILfDLUT0rAK9iUzy1L53eKGQ=="
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "CAA",
+      "rcode": "NOERROR",
+      "records": [
+        "128 ISSUEWILD \";\"",
+        "0 ISSUE \"letsencrypt.org\""
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "AAAA",
+      "rcode": "NOERROR",
+      "records": [
+        "2001:0db8:0000:0000::0002",
+        "2001:0db8::0001"
+      ]
+    },
+    {
+      "name": "example.com",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "ttl": 10,
+      "records": [
+        { "rdata": "198.51.100.10", "ttl": 555 },
+        { "rdata": "192.0.2.1", "ttl": 1200 },
+        { "rdata": "192.0.2.1", "ttl": 45 }
+      ]
+    }
+  ]
+}
