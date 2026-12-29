@@ -29,8 +29,10 @@ from dns_posture.resolver import (
     LiveQueryRefusedError,
     LiveResolver,
     ResolutionResult,
+    Resolver,
     ResolverError,
 )
+from dns_posture.spf import validate as validate_spf
 
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
@@ -57,6 +59,23 @@ def _write_output(path_arg: str | None, content: str) -> None:
     out_path = Path(path_arg)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(normalized.encode("utf-8"))
+
+
+class _CachingResolver(Resolver):
+    """Per-command in-memory cache so live mode does not repeat identical queries."""
+
+    def __init__(self, inner: Resolver) -> None:
+        self._inner = inner
+        self._cache: dict[tuple[str, str], ResolutionResult] = {}
+
+    def query(self, name: str, rdtype: str) -> ResolutionResult:
+        key = (normalize_domain(name), rdtype.strip().upper())
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        result = self._inner.query(name, rdtype)
+        self._cache[key] = result
+        return result
 
 
 def _format_text_summary(envelope: dict[str, Any]) -> str:
@@ -142,6 +161,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
     mode: str
     results: list[ResolutionResult] = []
+    findings: list[dict[str, Any]] = []
+    spf_summary: dict[str, Any] | None = None
     if args.capture_file is not None:
         mode = "capture"
         try:
@@ -150,23 +171,27 @@ def _cmd_check(args: argparse.Namespace) -> int:
             for rdtype in SUPPORTED_RECORD_TYPES:
                 if resolver.has_response(domain, rdtype):
                     results.append(resolver.query(domain, rdtype))
+            spf_result = validate_spf(domain, resolver, ingested_at=ingested_at)
+            findings.extend(spf_result.findings)
+            spf_summary = spf_result.to_dict()
         except (CaptureError, ResolverError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_ERROR
     elif args.allow_live:
         mode = "live"
         try:
-            resolver = LiveResolver(allow_live=True)
+            cached_resolver = _CachingResolver(LiveResolver(allow_live=True))
             for rdtype in SUPPORTED_RECORD_TYPES:
-                results.append(resolver.query(domain, rdtype))
+                results.append(cached_resolver.query(domain, rdtype))
+            spf_result = validate_spf(domain, cached_resolver, ingested_at=ingested_at)
+            findings.extend(spf_result.findings)
+            spf_summary = spf_result.to_dict()
         except (LiveQueryRefusedError, ResolverError, CaptureError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_ERROR
     else:
         mode = "offline-noop"
 
-    # Slice 0 foundation emits no-op findings; Slices 1-4 add check families.
-    findings: list[dict[str, Any]] = []
     sorted_results = sorted(results, key=lambda r: (r.name, r.rdtype))
     extensions: dict[str, Any] = {
         "ext_dns_domain": domain,
@@ -179,6 +204,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
         else [],
         "ext_dns_responses": [result.to_dict() for result in sorted_results],
     }
+    if spf_summary is not None:
+        extensions["ext_dns_spf"] = spf_summary
 
     envelope = build_envelope(findings=findings, extensions=extensions)
     schema_errors = validate_envelope(envelope)

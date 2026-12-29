@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "domain": "concat.example",
+  "notes": "Synthetic RFC 7208 §3.3 multi-string TXT concatenation fixture (no space inserted between chunks).",
+  "responses": [
+    {
+      "name": "concat.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=sp\" \"f1 include:_sp\" \"f.concat.example\" \" -all\""
+      ]
+    },
+    {
+      "name": "_spf.concat.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:198.51.100.1/32 \" \"ip6:2001:db8::/48 -all\""
+      ]
+    }
+  ]
+}

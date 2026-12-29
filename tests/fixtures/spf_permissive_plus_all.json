@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "permissive.example",
+  "notes": "Synthetic RFC 7208 §5.1 overly permissive +all fixture.",
+  "responses": [
+    {
+      "name": "permissive.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.1 +all\""
+      ]
+    }
+  ]
+}

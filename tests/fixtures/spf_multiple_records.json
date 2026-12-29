@@ -1,0 +1,17 @@
+{
+  "schema_version": "1",
+  "domain": "multi.example",
+  "notes": "Synthetic RFC 7208 §3.2/§4.5 multiple SPF TXT record permerror fixture.",
+  "responses": [
+    {
+      "name": "multi.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.0/24 -all\"",
+        "\"V=SPF1 include:_spf.multi.example ~all\"",
+        "\"example-verification=non-spf-record\""
+      ]
+    }
+  ]
+}

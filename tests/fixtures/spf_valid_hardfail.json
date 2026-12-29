@@ -1,0 +1,28 @@
+{
+  "schema_version": "1",
+  "domain": "valid-hard.example",
+  "notes": "Synthetic RFC 7208 Appendix A-inspired valid hardfail (-all) fixture with dual-CIDR and exp=.",
+  "responses": [
+    {
+      "name": "valid-hard.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 a/24//64 mx:valid-hard.example/24//48 ip4:203.0.113.10 exp=explain._spf.valid-hard.example -all\"",
+        "\"unrelated-verification=synthetic-token\""
+      ]
+    },
+    {
+      "name": "valid-hard.example",
+      "rdtype": "A",
+      "rcode": "NOERROR",
+      "records": ["192.0.2.10"]
+    },
+    {
+      "name": "valid-hard.example",
+      "rdtype": "MX",
+      "rcode": "NOERROR",
+      "records": ["10 mail1.valid-hard.example.", "20 mail2.valid-hard.example."]
+    }
+  ]
+}

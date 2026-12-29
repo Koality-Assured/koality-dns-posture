@@ -1,0 +1,15 @@
+{
+  "schema_version": "1",
+  "domain": "syntax.example",
+  "notes": "Synthetic RFC 7208 §4.6/§5/§6 ABNF syntax error fixture.",
+  "responses": [
+    {
+      "name": "syntax.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.1/33 ip6:2001:db8::1/129 a/24/64 unknown:foo.example +redirect=dup.example redirect=dup2.example -all\""
+      ]
+    }
+  ]
+}

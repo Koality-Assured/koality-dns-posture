@@ -1,0 +1,85 @@
+{
+  "schema_version": "1",
+  "domain": "lookups.example",
+  "notes": "Synthetic RFC 7208 §4.6.4 >10 DNS lookup limit fixture (11 lookups via nested includes).",
+  "responses": [
+    {
+      "name": "lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 include:i1.lookups.example include:i2.lookups.example include:i3.lookups.example include:i4.lookups.example include:i5.lookups.example \" \"include:i6.lookups.example include:i7.lookups.example include:i8.lookups.example include:i9.lookups.example include:i10.lookups.example -all\""
+      ]
+    },
+    {
+      "name": "i1.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 include:nested.lookups.example ~all\""
+      ]
+    },
+    {
+      "name": "nested.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 ip4:192.0.2.10 ~all\""
+      ]
+    },
+    {
+      "name": "i2.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.2 ~all\""]
+    },
+    {
+      "name": "i3.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.3 ~all\""]
+    },
+    {
+      "name": "i4.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.4 ~all\""]
+    },
+    {
+      "name": "i5.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.5 ~all\""]
+    },
+    {
+      "name": "i6.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.6 ~all\""]
+    },
+    {
+      "name": "i7.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.7 ~all\""]
+    },
+    {
+      "name": "i8.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.8 ~all\""]
+    },
+    {
+      "name": "i9.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.9 ~all\""]
+    },
+    {
+      "name": "i10.lookups.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": ["\"v=spf1 ip4:192.0.2.100 ~all\""]
+    }
+  ]
+}

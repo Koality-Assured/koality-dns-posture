@@ -1,0 +1,23 @@
+{
+  "schema_version": "1",
+  "domain": "cycle.example",
+  "notes": "Synthetic RFC 7208 §4.6.4 include/redirect cycle permerror fixture.",
+  "responses": [
+    {
+      "name": "cycle.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 include:b.cycle.example -all\""
+      ]
+    },
+    {
+      "name": "b.cycle.example",
+      "rdtype": "TXT",
+      "rcode": "NOERROR",
+      "records": [
+        "\"v=spf1 redirect=cycle.example\""
+      ]
+    }
+  ]
+}
