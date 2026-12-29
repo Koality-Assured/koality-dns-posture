@@ -1,0 +1,14 @@
+; <<>> DiG 9.18.0 <<>> axfr example.com @192.0.2.53
+; (1 server found)
+;; global options: +cmd
+example.com.            3600    IN      SOA     ns1.example.com. hostmaster.example.com. 2026122901 7200 900 1209600 300
+example.com.            3600    IN      NS      ns1.example.com.
+example.com.            3600    IN      A       192.0.2.1
+example.com.            300     IN      TXT     "v=spf1 -all"
+axfr-host.example.com.  300     IN      A       203.0.113.42
+_dmarc.example.com.     300     IN      TXT     "v=DMARC1; p=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com"
+example.com.            3600    IN      SOA     ns1.example.com. hostmaster.example.com. 2026122901 7200 900 1209600 300
+;; Query time: 4 msec
+;; SERVER: 192.0.2.53#53(192.0.2.53) (TCP)
+;; WHEN: Mon Dec 29 12:00:00 UTC 2026
+;; XFR size: 7 records (messages 1, bytes 312)

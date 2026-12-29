@@ -1,0 +1,48 @@
+; Golden synthetic BIND master zone file for example.com (RFC 2606 / RFC 5737)
+$ORIGIN example.com.
+$TTL 3600
+
+@       IN      SOA     ns1.example.com. hostmaster.example.com. (
+                        2026122901 ; serial
+                        7200       ; refresh
+                        900        ; retry
+                        1209600    ; expire
+                        300 )      ; minimum
+
+; Name servers and mail exchangers
+        IN      NS      ns1
+        IN      NS      ns2.example.com.
+@       300     IN      MX      10 mail.example.com.
+        300     IN      MX      20 mail2.example.com.
+
+; Apex addresses and posture records
+@       IN      A       192.0.2.1
+        IN      AAAA    2001:db8::1
+@       IN      TXT     (
+                        "v=spf1 "
+                        "include:_spf.example.com -all"
+                        )
+@       IN      CAA     0 issue "letsencrypt.org"
+@       IN      CAA     128 issuewild ";"
+@       IN      DNSKEY  257 3 13 9KfFVqBO1DklS0joh/Lb9p9SRT/r6uwJ 0CCiy25I5BPXF/T2Dn78eBqpHAsGppt4 z0HmGsOqe6JnGjhFutao3A==
+@       IN      DS      11799 13 2 3e44945cf26f52fac51cfef25579831a936d2d7cf158b6e19cccea4fbf606208
+
+; Subdomains and aliases
+ns1     IN      A       192.0.2.53
+ns2     IN      A       198.51.100.53
+mail    IN      A       192.0.2.25
+mail2   IN      A       198.51.100.25
+www     IN      CNAME   app
+app     IN      A       203.0.113.10
+API     IN      A       203.0.113.20
+_dmarc  IN      TXT     "v=DMARC1; p=reject; sp=reject; np=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com"
+_spf    IN      TXT     "v=spf1 ip4:192.0.2.0/24 -all"
+_https._tcp IN  SRV     10 5 443 app.example.com.
+selector1._domainkey IN TXT "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICYSKQIDAQAB"
+ptrhost IN      PTR     app.example.com.
+
+; Wildcard record (normalized for enumeration, excluded from CaptureData)
+*.example.com.  300 IN  A       192.0.2.99
+
+; Duplicate record with different TTL and casing (must dedupe identically)
+api.example.com. 60 IN  A       203.0.113.20
